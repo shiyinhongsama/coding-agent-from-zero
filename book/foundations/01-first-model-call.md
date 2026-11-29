@@ -13,20 +13,20 @@
 uv sync
 ```
 
-配置 OpenAI-compatible 服务。PowerShell：
-
-```powershell
-$env:OPENAI_API_KEY = "你的 API Key"
-$env:OPENAI_MODEL = "你的模型名称"
-$env:OPENAI_BASE_URL = "https://api.openai.com/v1"  # 按服务商修改
-```
-
-POSIX Shell：
+配置 OpenAI-compatible 服务。Linux／macOS（POSIX Shell）：
 
 ```bash
 export OPENAI_API_KEY="你的 API Key"
 export OPENAI_MODEL="你的模型名称"
 export OPENAI_BASE_URL="https://api.openai.com/v1"  # 按服务商修改
+```
+
+Windows PowerShell：
+
+```powershell
+$env:OPENAI_API_KEY = "你的 API Key"
+$env:OPENAI_MODEL = "你的模型名称"
+$env:OPENAI_BASE_URL = "https://api.openai.com/v1"  # 按服务商修改
 ```
 
 在仓库根目录创建 `examples/ch01_minimal_agent.py`：
@@ -115,6 +115,9 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 ````
+
+!!! note "同一份脚本如何跨平台执行命令"
+    `os.name == "nt"` 时，Windows 使用 `powershell.exe -Command`；Linux 和 macOS 都进入另一个分支，使用系统自带的 `/bin/sh -c`。提示词中的 `bash` 代码块只是模型与程序约定的动作标记，不要求 macOS 或 Linux 安装额外 Shell。三个平台的 Python 源码和 `uv run` 命令完全相同。
 
 运行：
 
