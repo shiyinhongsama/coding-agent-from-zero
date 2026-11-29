@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-labelledby="title desc">
+  <title id="title">线性消息历史的增长</title>
+  <desc id="desc">初始历史包含 system 和 user。第一次模型响应追加 assistant 命令，命令结果追加 user Observation，第二次请求携带全部四条消息，最终再追加 assistant 回答并返回包含五条消息、两次模型响应的 AgentResult。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <style>
+      .title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.heading{font:700 20px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.body{font:400 16px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569}.code{font:600 15px 'SFMono-Regular',Consolas,monospace;fill:#0f766e}.small{font:700 14px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.arrow{fill:none;stroke:#475569;stroke-width:2.5;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1280" height="800" rx="24" fill="#f8fafc"/>
+  <text x="52" y="58" class="title">线性消息历史：追加事实，而不是覆盖上一轮</text>
+  <text x="52" y="92" class="subtitle">ModelRequest 每次都携带完整历史；AgentResult 保留本次运行的最终快照。</text>
+
+  <rect x="45" y="138" width="250" height="122" rx="18" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+  <text x="70" y="174" class="small">初始历史</text>
+  <text x="70" y="207" class="code">system: 协议与环境</text>
+  <text x="70" y="238" class="code">user: 原始 task</text>
+  <path d="M295 199H345" class="arrow"/>
+
+  <rect x="355" y="138" width="250" height="122" rx="18" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+  <text x="380" y="174" class="small">第 1 次模型响应</text>
+  <text x="380" y="207" class="code">assistant: ```bash</text>
+  <text x="380" y="238" class="code">steps = 1</text>
+  <path d="M605 199H655" class="arrow"/>
+
+  <rect x="665" y="138" width="250" height="122" rx="18" fill="#f3e8ff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="690" y="174" class="small">命令完成后</text>
+  <text x="690" y="207" class="code">user: &lt;observation&gt;</text>
+  <text x="690" y="238" class="body">退出码与输出成为事实</text>
+  <path d="M915 199H965" class="arrow"/>
+
+  <rect x="975" y="138" width="250" height="122" rx="18" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1000" y="174" class="small">第 2 次模型响应</text>
+  <text x="1000" y="207" class="code">assistant: 最终回答</text>
+  <text x="1000" y="238" class="code">steps = 2 → return</text>
+
+  <path d="M170 260V318H1040" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M480 260V300" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M790 260V300" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M1100 260V318" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 6"/>
+
+  <rect x="75" y="330" width="535" height="285" rx="20" fill="#ffffff" stroke="#0891b2" stroke-width="2"/>
+  <text x="105" y="370" class="heading">ModelRequest ①</text>
+  <text x="105" y="405" class="body">只看到任务与协议，还没有环境反馈：</text>
+  <rect x="105" y="430" width="475" height="48" rx="12" fill="#f1f5f9"/><text x="125" y="461" class="code">[system, user]</text>
+  <text x="105" y="516" class="body">模型返回命令后，Agent 不立即“忘掉”这次响应，</text>
+  <text x="105" y="546" class="body">而是先追加 assistant，再追加命令 Observation。</text>
+
+  <rect x="670" y="330" width="535" height="285" rx="20" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="700" y="370" class="heading">ModelRequest ②</text>
+  <text x="700" y="405" class="body">同一批历史加上动作及其结果：</text>
+  <rect x="700" y="430" width="475" height="48" rx="12" fill="#f3e8ff"/><text x="720" y="461" class="code">[system, user, assistant, user]</text>
+  <text x="700" y="516" class="body">模型因此能把 stdout、stderr 与原始任务关联起来，</text>
+  <text x="700" y="546" class="body">决定继续执行命令，还是给出最终回答。</text>
+
+  <path d="M610 472H660" class="arrow"/>
+
+  <rect x="75" y="655" width="1130" height="92" rx="18" fill="#e0f2fe"/>
+  <text x="640" y="693" text-anchor="middle" class="heading" style="fill:#075985">AgentResult(answer=最终回答, steps=2, messages=五条消息)</text>
+  <text x="640" y="725" text-anchor="middle" class="body">这里的“只追加”限一次 run 的线性列表；持久会话树、压缩与上下文编辑属于后续里程碑。</text>
+</svg>

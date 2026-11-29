@@ -10,10 +10,10 @@
 
 - [第 1 章：开发环境与第一次模型调用](foundations/01-first-model-call.md)
 - [第 2 章：让模型采取行动](foundations/02-actions-and-observations.md)
+- [第 3 章：最小 Agent 闭环与运行限制](foundations/03-agent-loop-and-limits.md)
 
 ## 后续章节
 
-- 第 3 章：最小 Agent 闭环与运行限制。
 - 第 4 章：命令行入口与本机执行边界。
 - 第 5 章：测试隔离、CI 与 M1 检查点。
 

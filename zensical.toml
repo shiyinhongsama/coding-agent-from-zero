@@ -8,5 +8,6 @@ nav = [
   { "基础" = [
     { "第 1 章：开发环境与第一次模型调用" = "foundations/01-first-model-call.md" },
     { "第 2 章：让模型采取行动" = "foundations/02-actions-and-observations.md" },
+    { "第 3 章：最小 Agent 闭环与运行限制" = "foundations/03-agent-loop-and-limits.md" },
   ] },
 ]
