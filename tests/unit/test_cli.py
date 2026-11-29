@@ -1,3 +1,4 @@
+import io
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,21 @@ def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
+
+
+def test_help_supports_legacy_windows_console_encoding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = io.BytesIO()
+    stdout = io.TextIOWrapper(output, encoding="cp1252")
+    monkeypatch.setattr(cli.sys, "stdout", stdout)
+
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--help"])
+
+    assert caught.value.code == 0
+    stdout.flush()
+    assert "编码 Agent" in output.getvalue().decode("utf-8")
 
 
 def test_shell_requires_explicit_opt_in(
