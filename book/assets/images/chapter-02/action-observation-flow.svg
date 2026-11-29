@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">Action 与 Observation 数据流</title>
+  <desc id="desc">模型文本经 parse_action 变成最终回答或命令动作；命令由执行器运行，结果被格式化为 Observation，供下一轮模型调用使用。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <style>
+      .title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.heading{font:700 22px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.body{font:400 17px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569}.code{font:600 17px 'SFMono-Regular',Consolas,monospace;fill:#0f766e}.small{font:700 14px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.arrow{fill:none;stroke:#475569;stroke-width:2.5;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1280" height="720" rx="24" fill="#f8fafc"/>
+  <text x="52" y="60" class="title">从模型文本到环境反馈</text>
+  <text x="52" y="94" class="subtitle">Action 表达“下一步做什么”，Observation 表达“环境实际返回了什么”。</text>
+
+  <rect x="480" y="130" width="280" height="94" rx="18" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+  <text x="620" y="169" text-anchor="middle" class="heading">ModelResponse</text>
+  <text x="620" y="200" text-anchor="middle" class="code">content: str</text>
+  <path d="M760 177H880" class="arrow"/>
+
+  <rect x="890" y="130" width="280" height="94" rx="18" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+  <text x="1030" y="169" text-anchor="middle" class="heading">parse_action()</text>
+  <text x="1030" y="200" text-anchor="middle" class="body">识别文本中的唯一动作</text>
+  <path d="M1030 224V292" class="arrow"/>
+
+  <rect x="890" y="304" width="280" height="112" rx="18" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"/>
+  <text x="1030" y="344" text-anchor="middle" class="heading">Action</text>
+  <text x="1030" y="375" text-anchor="middle" class="code">kind = final | command</text>
+  <text x="1030" y="401" text-anchor="middle" class="body">content 保存答案或命令</text>
+
+  <path d="M890 340H775" class="arrow"/>
+  <rect x="545" y="304" width="220" height="82" rx="18" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="655" y="339" text-anchor="middle" class="heading">最终回答</text>
+  <text x="655" y="368" text-anchor="middle" class="body">本次运行可以结束</text>
+  <rect x="782" y="317" width="72" height="28" rx="14" fill="#dcfce7"/>
+  <text x="818" y="337" text-anchor="middle" class="small" style="fill:#15803d">final</text>
+
+  <path d="M1030 416V485" class="arrow"/>
+  <rect x="850" y="497" width="320" height="98" rx="18" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="1010" y="535" text-anchor="middle" class="heading">ShellExecutor</text>
+  <text x="1010" y="567" text-anchor="middle" class="code">execute(command, timeout=...)</text>
+  <rect x="1050" y="441" width="106" height="28" rx="14" fill="#ffedd5"/>
+  <text x="1103" y="461" text-anchor="middle" class="small" style="fill:#c2410c">command</text>
+
+  <path d="M850 546H735" class="arrow"/>
+  <rect x="415" y="497" width="310" height="98" rx="18" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="570" y="532" text-anchor="middle" class="heading">format_observation()</text>
+  <text x="570" y="564" text-anchor="middle" class="body">退出码 · 超时 · stdout · stderr</text>
+
+  <path d="M415 546H265V177H470" class="arrow"/>
+  <rect x="235" y="324" width="152" height="62" rx="16" fill="#f3e8ff"/>
+  <text x="311" y="350" text-anchor="middle" class="small" style="fill:#6d28d9">user 消息</text>
+  <text x="311" y="374" text-anchor="middle" class="body">下一轮反馈</text>
+
+  <rect x="52" y="635" width="1118" height="48" rx="15" fill="#e0f2fe"/>
+  <text x="611" y="666" text-anchor="middle" class="body" style="fill:#075985;font-weight:600">本章实现各个节点；第 3 章再把回箭头接入带步数、时间和错误预算的 Agent 循环。</text>
+</svg>

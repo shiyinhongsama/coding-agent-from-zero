@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="830" viewBox="0 0 1280 830" role="img" aria-labelledby="title desc">
+  <title id="title">最小动作协议解析规则</title>
+  <desc id="desc">没有 Bash 块且文本非空时返回最终回答；唯一完整非空 Bash 块返回命令；空响应、多个块、未闭合块和空命令均抛出协议异常。</desc>
+  <defs>
+    <style>
+      .title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.head{font:700 16px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569;letter-spacing:1px}.body{font:400 17px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#334155}.strong{font:700 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.code{font:600 16px 'SFMono-Regular',Consolas,monospace;fill:#0f766e}
+    </style>
+  </defs>
+  <rect width="1280" height="830" rx="24" fill="#f8fafc"/>
+  <text x="52" y="58" class="title">最小动作协议：只接受两种结果</text>
+  <text x="52" y="91" class="subtitle">普通文本是 final；一个完整的 Bash fenced code block 是 command。其余歧义尽早拒绝。</text>
+  <text x="70" y="143" class="head">模型 content</text>
+  <text x="560" y="143" class="head">解析结果</text>
+  <text x="895" y="143" class="head">设计理由</text>
+
+  <rect x="50" y="165" width="1180" height="70" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="194" class="strong">普通非空文本</text><text x="70" y="218" class="body">可以包含 python 等非 Bash 代码块</text>
+  <text x="560" y="207" class="code">Action(kind="final")</text>
+  <text x="895" y="207" class="body">任务完成，不再执行动作</text>
+
+  <rect x="50" y="249" width="1180" height="70" rx="14" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="70" y="278" class="strong">一个完整、非空的 Bash 块</text><text x="70" y="302" class="code">```bash ... ```</text>
+  <text x="560" y="291" class="code">Action(kind="command")</text>
+  <text x="895" y="291" class="body">content 是去除首尾空白的命令</text>
+
+  <rect x="50" y="333" width="1180" height="64" rx="14" fill="#fff1f2" stroke="#fda4af"/>
+  <text x="70" y="374" class="strong">空字符串或纯空白</text>
+  <text x="560" y="374" class="code">ActionParseError：空响应</text>
+  <text x="895" y="374" class="body">不能把“没有内容”当作答案</text>
+
+  <rect x="50" y="411" width="1180" height="64" rx="14" fill="#fff1f2" stroke="#fda4af"/>
+  <text x="70" y="452" class="strong">两个或更多 Bash 块</text>
+  <text x="560" y="452" class="code">ActionParseError：多个动作</text>
+  <text x="895" y="452" class="body">避免未经设计的隐式执行顺序</text>
+
+  <rect x="50" y="489" width="1180" height="64" rx="14" fill="#fff1f2" stroke="#fda4af"/>
+  <text x="70" y="530" class="strong">有 Bash 开始标记，但没有完整块</text>
+  <text x="560" y="530" class="code">ActionParseError：未闭合</text>
+  <text x="895" y="530" class="body">不完整响应不能直接交给 Shell</text>
+
+  <rect x="50" y="567" width="1180" height="64" rx="14" fill="#fff1f2" stroke="#fda4af"/>
+  <text x="70" y="608" class="strong">Bash 块内只有空白</text>
+  <text x="560" y="608" class="code">ActionParseError：空命令</text>
+  <text x="895" y="608" class="body">避免产生无意义的子进程</text>
+
+  <rect x="50" y="655" width="1180" height="68" rx="14" fill="#ecfeff" stroke="#67e8f9"/>
+  <text x="70" y="684" class="strong">CRLF 换行</text><text x="70" y="708" class="code">```bash\r\n ... \r\n```</text>
+  <text x="560" y="695" class="body">与 LF 一样正常解析</text>
+  <text x="895" y="695" class="body">Windows 与 Linux 输出都可处理</text>
+
+  <rect x="50" y="751" width="1180" height="48" rx="14" fill="#e0f2fe"/>
+  <text x="640" y="782" text-anchor="middle" class="body" style="fill:#075985;font-weight:600">注意：单个 Bash 块外可以有解释性文字；当前解析器只提取命令，不保留这些文字作为单独事件。</text>
+</svg>

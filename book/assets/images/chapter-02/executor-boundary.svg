@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-labelledby="title desc">
+  <title id="title">ShellExecutor 的子进程边界</title>
+  <desc id="desc">执行器使用固定参数启动平台 Shell，设置工作目录、超时、UTF-8 解码和环境白名单。API Key 不进入子进程，但工作目录不是安全沙箱。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <style>
+      .title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.heading{font:700 21px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.body{font:400 16px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569}.code{font:600 15px 'SFMono-Regular',Consolas,monospace;fill:#0f766e}.small{font:700 14px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.arrow{fill:none;stroke:#475569;stroke-width:2.5;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1280" height="800" rx="24" fill="#f8fafc"/>
+  <text x="52" y="58" class="title">ShellExecutor：把进程细节集中在一个边界内</text>
+  <text x="52" y="91" class="subtitle">减少隐式继承，明确输入与输出；但不要把 cwd 误当成安全隔离。</text>
+
+  <rect x="45" y="135" width="280" height="510" rx="22" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <rect x="45" y="135" width="280" height="58" rx="22" fill="#f1f5f9"/><rect x="45" y="172" width="280" height="21" fill="#f1f5f9"/>
+  <text x="185" y="172" text-anchor="middle" class="heading">父进程环境</text>
+  <text x="75" y="231" class="body">可能包含：</text>
+  <text x="75" y="267" class="code">OPENAI_API_KEY</text>
+  <text x="75" y="298" class="code">其他 Token / 凭据</text>
+  <text x="75" y="329" class="code">PATH / HOME / ...</text>
+  <line x1="75" y1="359" x2="295" y2="359" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="75" y="397" class="body">默认不复制整个 os.environ</text>
+  <text x="75" y="429" class="body">只提供白名单中的变量</text>
+  <rect x="72" y="475" width="226" height="90" rx="16" fill="#fff1f2"/>
+  <text x="185" y="511" text-anchor="middle" class="strong" style="font-weight:700;fill:#be123c">秘密不自动继承</text>
+  <text x="185" y="541" text-anchor="middle" class="body">降低意外泄露面</text>
+
+  <rect x="405" y="135" width="440" height="510" rx="22" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+  <rect x="405" y="135" width="440" height="58" rx="22" fill="#f0fdfa"/><rect x="405" y="172" width="440" height="21" fill="#f0fdfa"/>
+  <text x="625" y="172" text-anchor="middle" class="heading">ShellExecutor</text>
+  <text x="435" y="229" class="small">固定 ARGV，而非 shell=True</text>
+  <text x="435" y="265" class="code">Windows: powershell.exe -Command</text>
+  <text x="435" y="296" class="code">其他: /bin/sh -c</text>
+  <line x1="435" y1="323" x2="815" y2="323" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="435" y="360" class="small">每次执行的明确约束</text>
+  <text x="435" y="397" class="body">cwd = 已解析且存在的 workspace</text>
+  <text x="435" y="430" class="body">timeout &gt; 0；超时返回结构化结果</text>
+  <text x="435" y="463" class="body">stdout / stderr 使用 UTF-8 解码</text>
+  <text x="435" y="496" class="body">输出过长时截断并保留原始长度</text>
+  <text x="435" y="529" class="body">PATHEXT 保留 Windows 命令解析能力</text>
+  <rect x="435" y="559" width="380" height="52" rx="14" fill="#ecfeff"/>
+  <text x="625" y="592" text-anchor="middle" class="code">execute() → CommandResult</text>
+
+  <rect x="925" y="135" width="310" height="510" rx="22" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+  <rect x="925" y="135" width="310" height="58" rx="22" fill="#fff7ed"/><rect x="925" y="172" width="310" height="21" fill="#fff7ed"/>
+  <text x="1080" y="172" text-anchor="middle" class="heading">子进程与结构化结果</text>
+  <text x="955" y="232" class="body">子进程只看到白名单环境</text>
+  <text x="955" y="265" class="body">命令仍以当前 OS 用户运行</text>
+  <line x1="955" y1="293" x2="1205" y2="293" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="955" y="331" class="small">CommandResult</text>
+  <text x="955" y="368" class="code">exit_code: int | None</text>
+  <text x="955" y="400" class="code">timed_out: bool</text>
+  <text x="955" y="432" class="code">stdout / stderr: str</text>
+  <text x="955" y="464" class="code">*_truncated: bool</text>
+  <text x="955" y="496" class="code">*_length: int</text>
+  <rect x="955" y="539" width="250" height="62" rx="14" fill="#f3e8ff"/>
+  <text x="1080" y="578" text-anchor="middle" class="body">再格式化为 Observation</text>
+
+  <path d="M325 390H395" class="arrow"/><path d="M845 390H915" class="arrow"/>
+
+  <rect x="45" y="680" width="1190" height="82" rx="17" fill="#fff1f2" stroke="#fb7185" stroke-width="2"/>
+  <text x="640" y="714" text-anchor="middle" class="heading" style="fill:#be123c">工作目录 ≠ 安全沙箱　｜　超时 ≠ 权限控制</text>
+  <text x="640" y="744" text-anchor="middle" class="body">命令仍能访问当前用户有权限访问的其他路径；M1 的隔离只适合可信实验环境，不适用于执行不可信命令。</text>
+</svg>

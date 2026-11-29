@@ -1,0 +1,12 @@
+[project]
+site_name = "从 0 构建编码智能体"
+site_description = "用 Python 和 uv 渐进构建一个可长期使用的编码 Agent"
+docs_dir = "book"
+site_dir = "site"
+nav = [
+  { "首页" = "index.md" },
+  { "基础" = [
+    { "第 1 章：开发环境与第一次模型调用" = "foundations/01-first-model-call.md" },
+    { "第 2 章：让模型采取行动" = "foundations/02-actions-and-observations.md" },
+  ] },
+]

@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" role="img" aria-labelledby="title desc">
+  <title id="title">模型错误分类与有限重试决策表</title>
+  <desc id="desc">网络错误、指定 HTTP 状态和空响应可以在预算内重试；鉴权、无效请求、响应格式错误和其他状态不重试。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .title { font: 700 34px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 18px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #64748b; }
+      .head { font: 700 16px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #475569; letter-spacing: 1px; }
+      .condition { font: 600 17px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #1e293b; }
+      .action { font: 700 17px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .result { font: 400 16px Inter, 'Noto Sans SC', 'Microsoft YaHei', sans-serif; fill: #334155; }
+      .code { font: 600 15px 'SFMono-Regular', Consolas, monospace; fill: #0f766e; }
+      .arrow { fill: none; stroke: #64748b; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1280" height="860" rx="24" fill="#f8fafc"/>
+  <text x="52" y="58" class="title">一次请求之后：先分类，再决定行动</text>
+  <text x="52" y="91" class="subtitle">异常名称不是目的；调用者能否重试、该修改什么，才是分类依据。</text>
+
+  <rect x="50" y="122" width="1180" height="58" rx="16" fill="#e0f2fe"/>
+  <text x="640" y="159" text-anchor="middle" class="condition" style="fill:#075985">complete(request)：收到 HTTP 响应，或捕获 httpx.TransportError</text>
+
+  <text x="70" y="215" class="head">触发条件</text>
+  <text x="555" y="215" class="head">分类动作</text>
+  <text x="887" y="215" class="head">调用者看到的结果</text>
+
+  <!-- Row 1 -->
+  <rect x="50" y="235" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="274" class="condition">连接失败、超时等网络错误</text>
+  <path d="M470 267H535" class="arrow"/>
+  <rect x="545" y="235" width="250" height="64" rx="13" fill="#ecfeff" stroke="#0891b2"/>
+  <text x="670" y="274" text-anchor="middle" class="action" style="fill:#0e7490">可重试</text>
+  <path d="M795 267H860" class="arrow"/>
+  <rect x="870" y="235" width="360" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="890" y="261" class="result">预算内退避；耗尽后抛出</text>
+  <text x="890" y="284" class="code">ModelError</text>
+
+  <!-- Row 2 -->
+  <rect x="50" y="313" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="352" class="condition">HTTP 200 + 有效结构与非空内容</text>
+  <path d="M470 345H535" class="arrow"/>
+  <rect x="545" y="313" width="250" height="64" rx="13" fill="#f0fdf4" stroke="#16a34a"/>
+  <text x="670" y="352" text-anchor="middle" class="action" style="fill:#15803d">立即返回</text>
+  <path d="M795 345H860" class="arrow"/>
+  <rect x="870" y="313" width="360" height="64" rx="13" fill="#f0fdf4" stroke="#16a34a"/>
+  <text x="1050" y="352" text-anchor="middle" class="code" style="fill:#15803d">ModelResponse</text>
+
+  <!-- Row 3 -->
+  <rect x="50" y="391" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="417" class="condition">HTTP 200 + content 为空</text>
+  <text x="70" y="441" class="code">_EmptyResponseError（内部）</text>
+  <path d="M470 423H535" class="arrow"/>
+  <rect x="545" y="391" width="250" height="64" rx="13" fill="#ecfeff" stroke="#0891b2"/>
+  <text x="670" y="430" text-anchor="middle" class="action" style="fill:#0e7490">可重试</text>
+  <path d="M795 423H860" class="arrow"/>
+  <rect x="870" y="391" width="360" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="890" y="417" class="result">预算内退避；耗尽后抛出</text>
+  <text x="890" y="441" class="code">ModelResponseError</text>
+
+  <!-- Row 4 -->
+  <rect x="50" y="469" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="508" class="condition">非 JSON、缺少字段或字段类型错误</text>
+  <path d="M470 501H535" class="arrow"/>
+  <rect x="545" y="469" width="250" height="64" rx="13" fill="#fff1f2" stroke="#e11d48"/>
+  <text x="670" y="508" text-anchor="middle" class="action" style="fill:#be123c">不重试</text>
+  <path d="M795 501H860" class="arrow"/>
+  <rect x="870" y="469" width="360" height="64" rx="13" fill="#fff1f2" stroke="#fda4af"/>
+  <text x="1050" y="508" text-anchor="middle" class="code" style="fill:#be123c">ModelResponseError</text>
+
+  <!-- Row 5 -->
+  <rect x="50" y="547" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="573" class="condition">HTTP 429 / 500 / 502 / 503 / 504</text>
+  <text x="70" y="597" class="result">明确的瞬态服务状态</text>
+  <path d="M470 579H535" class="arrow"/>
+  <rect x="545" y="547" width="250" height="64" rx="13" fill="#ecfeff" stroke="#0891b2"/>
+  <text x="670" y="586" text-anchor="middle" class="action" style="fill:#0e7490">可重试</text>
+  <path d="M795 579H860" class="arrow"/>
+  <rect x="870" y="547" width="360" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="890" y="573" class="result">优先 Retry-After；耗尽后抛出</text>
+  <text x="890" y="597" class="code">ModelError</text>
+
+  <!-- Row 6 -->
+  <rect x="50" y="625" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="651" class="condition">401 / 403 / 400 / 404 / 422</text>
+  <text x="70" y="675" class="result">鉴权失败或请求本身无效</text>
+  <path d="M470 657H535" class="arrow"/>
+  <rect x="545" y="625" width="250" height="64" rx="13" fill="#fff1f2" stroke="#e11d48"/>
+  <text x="670" y="664" text-anchor="middle" class="action" style="fill:#be123c">不重试</text>
+  <path d="M795 657H860" class="arrow"/>
+  <rect x="870" y="625" width="360" height="64" rx="13" fill="#fff7ed" stroke="#fb923c"/>
+  <text x="890" y="651" class="code" style="fill:#c2410c">ModelAuthenticationError</text>
+  <text x="890" y="676" class="code" style="fill:#c2410c">ModelRequestError</text>
+
+  <!-- Row 7 -->
+  <rect x="50" y="703" width="420" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="70" y="742" class="condition">其他未专门分类的 HTTP 状态</text>
+  <path d="M470 735H535" class="arrow"/>
+  <rect x="545" y="703" width="250" height="64" rx="13" fill="#fff1f2" stroke="#e11d48"/>
+  <text x="670" y="742" text-anchor="middle" class="action" style="fill:#be123c">不重试</text>
+  <path d="M795 735H860" class="arrow"/>
+  <rect x="870" y="703" width="360" height="64" rx="13" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="1050" y="742" text-anchor="middle" class="code">ModelError</text>
+
+  <rect x="50" y="793" width="1180" height="44" rx="14" fill="#e0f2fe"/>
+  <text x="640" y="822" text-anchor="middle" class="condition" style="fill:#075985">共同约束：max_retries=2 表示首次请求后最多再试 2 次，总尝试次数不超过 3 次。</text>
+</svg>
