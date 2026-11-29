@@ -1,10 +1,150 @@
 # 第 1 章：开发环境与第一次模型调用
 
-> **本章主线**：在实现“会行动的 Agent”之前，先建立一个可替换、可测试、失败时可诊断的模型边界。
+## 先跑起来：一个最小 Coding Agent
 
-一个编码 Agent 看起来会做很多事：理解任务、读取仓库、修改文件、运行测试。但拆开之后，它的第一步仍然很朴素：**向模型发送一组消息，得到一个可检查的响应。**
+在正式设计接口之前，我们先用几十行代码做出一个真正能行动的 Agent。它没有框架、没有统一消息类型、没有执行器抽象，只有一个循环：**模型提出命令，程序执行命令，再把结果交还给模型。**
 
-本章先做好这一步。我们不会引入 Agent 框架，也不会马上实现 Shell、文件编辑或持久会话。相反，我们会定义统一消息和 `Model` 接口，再实现一个 OpenAI-compatible 适配器。后续章节无论接入真实模型还是注入假模型，都复用这个边界。
+!!! warning "只在可信的临时项目目录中实验"
+    这个版本会执行模型生成的命令。当前工作目录只是启动位置，不是安全沙箱。不要让它操作重要文件，也不要在带有不必要凭据的环境中运行。
+
+先同步项目环境：
+
+```bash
+uv sync
+```
+
+配置 OpenAI-compatible 服务。PowerShell：
+
+```powershell
+$env:OPENAI_API_KEY = "你的 API Key"
+$env:OPENAI_MODEL = "你的模型名称"
+$env:OPENAI_BASE_URL = "https://api.openai.com/v1"  # 按服务商修改
+```
+
+POSIX Shell：
+
+```bash
+export OPENAI_API_KEY="你的 API Key"
+export OPENAI_MODEL="你的模型名称"
+export OPENAI_BASE_URL="https://api.openai.com/v1"  # 按服务商修改
+```
+
+在仓库根目录创建 `examples/ch01_minimal_agent.py`：
+
+````python
+"""A deliberately minimal coding agent, without the project harness."""
+
+import os
+import re
+import subprocess
+
+import httpx
+
+COMMAND_PATTERN = re.compile(r"```bash\s*\n(.*?)```", re.DOTALL)
+SYSTEM_PROMPT = """你是编码智能体。需要执行命令时，只输出一个 bash 代码块：
+```bash
+命令
+```
+任务完成时，直接用普通文本回答，不要再输出 bash 代码块。"""
+
+
+def main() -> None:
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": input("任务：")},
+    ]
+
+    for _ in range(8):
+        response = httpx.post(
+            f"{base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+            json={"model": os.environ["OPENAI_MODEL"], "messages": messages},
+            timeout=60,
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        print(f"\n{content}")
+        messages.append({"role": "assistant", "content": content})
+
+        match = COMMAND_PATTERN.search(content)
+        if match is None:
+            return
+
+        command = match.group(1).strip()
+        print(f"\n$ {command}")
+        argv = (
+            [
+                "powershell.exe",
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                command,
+            ]
+            if os.name == "nt"
+            else ["/bin/sh", "-c", command]
+        )
+        environment = os.environ.copy()
+        environment.pop("OPENAI_API_KEY", None)
+        result = subprocess.run(
+            argv,
+            cwd=os.getcwd(),
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    f"<observation>\nexit_code: {result.returncode}\n"
+                    f"<stdout>\n{result.stdout}\n</stdout>\n"
+                    f"<stderr>\n{result.stderr}\n</stderr>\n</observation>"
+                ),
+            }
+        )
+
+    print("已达到 8 轮上限，停止。")
+
+
+if __name__ == "__main__":
+    main()
+````
+
+运行：
+
+```bash
+uv run python examples/ch01_minimal_agent.py
+```
+
+看到“任务：”后，可以输入：
+
+```text
+查看当前目录中的文件，判断这是不是 Python 项目。只做读取，不要修改文件。
+```
+
+如果模型先返回一个 Bash 块，程序会执行它；命令输出成为下一轮的用户消息；模型随后可以给出最终回答。你已经看到了 Coding Agent 最基本的数据流：
+
+```text
+用户任务 → 模型 → Bash 动作 → 命令执行 → Observation → 模型 → 最终回答
+```
+
+!!! tip "Agent 的核心并不神秘"
+    模型本身没有执行命令的能力。是外面的循环把文本变成动作，再把环境反馈写回消息历史。后面的工程化工作，都是为了让这个简单闭环更可靠、更安全、更容易测试。
+
+!!! danger "这只是起点，不是可长期使用的工具"
+    这段代码会尝试抢救第一个 Bash 块，不能可靠处理多个块和未闭合块；它会直接执行模型命令，输出没有长度预算；网络、鉴权、空响应和重试也没有系统处理。正因为这些省略，下面才需要重新设计模型边界、动作协议和执行器。
+
+> **本章主线**：开篇脚本证明了最小闭环可以很简单；接下来退回模型边界，建立一个可替换、可测试、失败时可诊断的基础。
+
+开篇版本直接使用供应商字典、正则和子进程，因此足够短，也把许多问题留给了运气。本章接下来的任务是退回最小闭环的第一条边：**向模型发送一组消息，得到一个可检查的响应。**
+
+我们会定义统一消息和 `Model` 接口，再实现一个 OpenAI-compatible 适配器。开篇脚本与未来主线都能接入真实模型，但只有后者让后续 Agent 循环不依赖供应商字典，并能注入确定性的 Fake Model。
 
 !!! note "本章地图"
     **统一消息 → Model Protocol → HTTP 适配器 → 错误与重试 → 离线测试**
@@ -20,12 +160,13 @@
 
 完成本章后，你将能够：
 
-1. 使用 Python 3.12+ 和 uv 建立可复现的项目环境。
-2. 定义不依赖具体供应商的消息、请求和响应类型。
-3. 实现一个 OpenAI-compatible Chat Completions 适配器。
-4. 区分鉴权失败、无效请求、服务暂不可用和响应格式错误。
-5. 对明确的瞬态错误进行有限重试，而不是无限重试所有异常。
-6. 使用 `MockTransport` 和 Fake Model 离线验证行为。
+1. 用几十行代码解释并运行“模型 → 命令 → 观察 → 模型”的最小闭环。
+2. 使用 Python 3.12+ 和 uv 建立可复现的项目环境。
+3. 定义不依赖具体供应商的消息、请求和响应类型。
+4. 实现一个 OpenAI-compatible Chat Completions 适配器。
+5. 区分鉴权失败、无效请求、服务暂不可用和响应格式错误。
+6. 对明确的瞬态错误进行有限重试，而不是无限重试所有异常。
+7. 使用 `MockTransport` 和 Fake Model 离线验证行为。
 
 ## 前置知识
 
