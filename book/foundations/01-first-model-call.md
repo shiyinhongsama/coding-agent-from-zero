@@ -970,7 +970,7 @@ uv run ruff format --check .
 
 ## 本章小结
 
-本章还没有让 Agent 执行动作，但已经确定了它最重要的外部边界：
+开篇脚本已经让 Agent 执行动作；本章主线则退回第一步，确定了它最重要的外部边界：
 
 - **统一消息**把核心语义与供应商 JSON 分开。
 - **Model Protocol**让真实模型和 Fake Model 可以互换。
