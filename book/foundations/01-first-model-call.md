@@ -13,6 +13,19 @@
 uv sync
 ```
 
+### 先认识 OpenAI Chat Completions 接口
+
+本章先把模型服务当作一个普通的 HTTP 接口：程序发送模型名称和消息历史，服务返回一条助手消息。这里使用 **Chat Completions**，因为它的结构直观，而且许多第三方模型服务也提供兼容端点。
+
+最小脚本只用到下面四个要素：
+
+- **请求地址**：`POST {OPENAI_BASE_URL}/chat/completions`。OpenAI 的默认 Base URL 是 `https://api.openai.com/v1`。
+- **鉴权**：请求头 `Authorization: Bearer <API Key>`，API Key 只放在环境变量中。
+- **请求体**：`model` 指定模型，`messages` 保存对话历史。`system` 用来设定行为约束，`user` 携带用户输入或环境反馈，`assistant` 保存模型此前的回复。
+- **响应**：脚本读取 `choices[0].message.content`，也就是第一个候选回复中的文本。
+
+“OpenAI-compatible”表示其他服务复用了类似的请求和响应格式，不代表它们一定支持全部 OpenAI 参数，实际能力仍以对应服务商的文档为准。完整字段可以查阅 [OpenAI Chat Completions API 参考文档](https://platform.openai.com/docs/api-reference/chat/create)；第一遍阅读时，重点关注 `model`、`messages` 和响应中的 `choices` 即可。
+
 配置 OpenAI-compatible 服务。Linux／macOS（POSIX Shell）：
 
 ```bash
@@ -40,6 +53,7 @@ import subprocess
 
 import httpx
 
+# 用正则提取模型回复中的第一个 bash 代码块。
 COMMAND_PATTERN = re.compile(r"```bash\s*\n(.*?)```", re.DOTALL)
 SYSTEM_PROMPT = """你是编码智能体。需要执行命令时，只输出一个 bash 代码块：
 ```bash
@@ -49,13 +63,18 @@ SYSTEM_PROMPT = """你是编码智能体。需要执行命令时，只输出一�
 
 
 def main() -> None:
+    # 兼容服务使用“Base URL + /chat/completions”作为请求地址。
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+
+    # 消息历史会随每轮交互增长，并在下次请求时完整发送给模型。
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": input("任务：")},
     ]
 
+    # 限制最多 8 轮，避免模型与命令执行形成无限循环。
     for _ in range(8):
+        # 把当前完整历史发给模型，请求下一条助手消息。
         response = httpx.post(
             f"{base_url.rstrip('/')}/chat/completions",
             headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
@@ -63,16 +82,21 @@ def main() -> None:
             timeout=60,
         )
         response.raise_for_status()
+
+        # 本示例只读取第一个候选回复中的文本内容。
         content = response.json()["choices"][0]["message"]["content"]
         print(f"\n{content}")
         messages.append({"role": "assistant", "content": content})
 
+        # 没有 bash 代码块时，把这条回复视为最终答案并结束。
         match = COMMAND_PATTERN.search(content)
         if match is None:
             return
 
         command = match.group(1).strip()
         print(f"\n$ {command}")
+
+        # Windows 与 Linux／macOS 使用不同的 Shell 启动方式。
         argv = (
             [
                 "powershell.exe",
@@ -85,8 +109,12 @@ def main() -> None:
             if os.name == "nt"
             else ["/bin/sh", "-c", command]
         )
+
+        # 子进程继承其他环境变量，但不把模型 API Key 暴露给它。
         environment = os.environ.copy()
         environment.pop("OPENAI_API_KEY", None)
+
+        # 捕获退出码、标准输出和标准错误，作为环境返回的观察结果。
         result = subprocess.run(
             argv,
             cwd=os.getcwd(),
@@ -98,6 +126,8 @@ def main() -> None:
             timeout=60,
             check=False,
         )
+
+        # 把观察结果写回消息历史，让模型据此决定下一步。
         messages.append(
             {
                 "role": "user",
