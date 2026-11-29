@@ -8,13 +8,13 @@
   <rect x="65" y="140" width="750" height="540" rx="24" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>
   <text x="105" y="185" class="heading">M1 最小闭环</text>
   <g class="body">
-    <text x="110" y="235">✓ 模型适配器、统一消息、错误分类与有限重试</text><text x="110" y="280">✓ 单 Bash 动作、Executor 与结构化 Observation</text><text x="110" y="325">✓ 线性历史、协议恢复、步数／时间／连续错误限制</text><text x="110" y="370">✓ CLI 显式授权、预算传递、输出流与退出码</text><text x="110" y="415">✓ 50 项离线测试通过，1 项 live 默认跳过</text><text x="110" y="460">✓ Ruff、格式检查、书籍构建通过</text><text x="110" y="505">✓ Ubuntu／Windows CI 配置及 CLI 入口检查</text><text x="110" y="550">✓ 第 1–5 章、配图、实验、练习与检查点</text>
+    <text x="110" y="235">✓ 模型适配器、统一消息、错误分类与有限重试</text><text x="110" y="280">✓ 单 Bash 动作、Executor 与结构化 Observation</text><text x="110" y="325">✓ 线性历史、协议恢复、步数／时间／连续错误限制</text><text x="110" y="370">✓ CLI 显式授权、预算传递、输出流与退出码</text><text x="110" y="415">✓ 51 项离线测试通过，1 项 live 默认跳过</text><text x="110" y="460">✓ Ruff、格式检查、书籍构建通过</text><text x="110" y="505">✓ Ubuntu／Windows CI 配置及 CLI 入口检查</text><text x="110" y="550">✓ 第 1–5 章、配图、实验、练习与检查点</text>
   </g>
   <rect x="105" y="590" width="670" height="60" rx="16" fill="#dcfce7"/><text x="440" y="627" text-anchor="middle" class="done">本地离线实现与检查形成可复现基线</text>
   <rect x="855" y="140" width="360" height="180" rx="22" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
-  <text x="1035" y="182" text-anchor="middle" class="heading">本机脚本进程入口</text><text x="1035" y="220" text-anchor="middle" class="body">coding-agent --help</text><text x="1035" y="255" text-anchor="middle" class="pending">本机未验证，交给 CI 复验</text><text x="1035" y="285" text-anchor="middle" class="body">模块入口已在本机通过</text>
-  <rect x="855" y="345" width="360" height="130" rx="22" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
-  <text x="1035" y="388" text-anchor="middle" class="heading">远端 Ubuntu／Windows</text><text x="1035" y="430" text-anchor="middle" class="pending">配置完成，结果未验证</text>
+  <text x="1035" y="182" text-anchor="middle" class="heading">本机脚本进程入口</text><text x="1035" y="220" text-anchor="middle" class="body">coding-agent --help</text><text x="1035" y="255" text-anchor="middle" class="pending">本机未验证；CI 两平台通过</text><text x="1035" y="285" text-anchor="middle" class="body">模块入口已在本机通过</text>
+  <rect x="855" y="345" width="360" height="130" rx="22" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1035" y="388" text-anchor="middle" class="heading">远端 Ubuntu／Windows</text><text x="1035" y="430" text-anchor="middle" class="done">CI #2 全部通过</text>
   <rect x="855" y="500" width="360" height="130" rx="22" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
   <text x="1035" y="543" text-anchor="middle" class="heading">真实模型 API</text><text x="1035" y="585" text-anchor="middle" class="pending">测试存在，真实调用未验证</text>
   <rect x="65" y="710" width="1150" height="45" rx="15" fill="#f1f5f9"/><text x="640" y="740" text-anchor="middle" class="code">M2 Tool Calling / Workspace / edit_file：尚未开始</text>

@@ -159,6 +159,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 ```python
 def main(argv: Sequence[str] | None = None) -> int:
+    # Windows 的 legacy 控制台可能使用 cp1252，无法直接编码中文帮助和诊断。
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
+
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.allow_shell:
@@ -268,8 +274,8 @@ uv run python -m coding_agent --help
 
 本章实际验证的模块帮助输出包含 `--prompt`、`--allow-shell`、`--max-steps`、`--max-seconds`、`--command-timeout` 和 `--model-timeout`，退出码为 `0`。
 
-!!! note "本机验证范围"
-    当前开发机的 `.venv` 存在权限和路径编码问题，`coding-agent --help` 的已安装脚本入口未能在本机验证；`python -m coding_agent --help` 已实际通过。CLI 的 8 项行为测试和项目脚本配置均已完成，脚本入口仍需在正常环境或 CI 中复验。这里不把单元测试成功冒充脚本进程已经启动成功。
+!!! note "本机与远端验证范围"
+    当前开发机的 `.venv` 存在权限和路径编码问题，`coding-agent --help` 的已安装脚本入口未能在本机验证；`python -m coding_agent --help` 已实际通过。提交 `f630182` 的 GitHub Actions 已在 Ubuntu 和 Windows 分别验证两个入口，全部通过。这里保留“本机未验证”和“远端已通过”的区别，不把单元测试或 CI 成功冒充本机脚本进程已经启动成功。
 
 ## 测试
 
@@ -321,7 +327,27 @@ class FinalModel:
 
 测试断言 `AgentConfig` 得到 `3`、`45.0` 和 `7.0`，任务文本原样传入，并且执行器 `description` 包含 `Path.cwd().resolve()`。这防止 CLI 只“接受参数”却忘记应用参数。
 
-### 6. 运行本章检查
+### 6. 复现 Windows 控制台编码问题
+
+首次远端 CI 中，Ubuntu 全部通过，Windows 却在打印中文帮助时失败：标准输出使用 `cp1252`，`argparse` 因此抛出 `UnicodeEncodeError`。下面的测试用真实的 `TextIOWrapper` 重建这个编码边界，而不是只检查实现是否调用了某个方法：
+
+```python
+def test_help_supports_legacy_windows_console_encoding(monkeypatch):
+    output = io.BytesIO()
+    stdout = io.TextIOWrapper(output, encoding="cp1252")
+    monkeypatch.setattr(cli.sys, "stdout", stdout)
+
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--help"])
+
+    assert caught.value.code == 0
+    stdout.flush()
+    assert "编码 Agent" in output.getvalue().decode("utf-8")
+```
+
+修复前，该测试在与 CI 相同的 `UnicodeEncodeError` 上失败；在 `main()` 入口把 stdout／stderr 重配置为 UTF-8 后通过。它既保留了真实故障的回归证据，也说明跨平台检查不能只看 Python 源码是否相同。
+
+### 7. 运行本章检查
 
 常规环境使用：
 
@@ -332,7 +358,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-本章新增 **8 项 CLI 测试**；当前全量基线为 **50 项通过**。当前开发机实际使用：
+本章新增 **9 项 CLI 测试**；当前全量基线为 **51 项通过**。当前开发机实际使用：
 
 ```bash
 PYTHONPATH=src uv run --no-sync pytest tests/unit/test_cli.py -q
@@ -443,7 +469,8 @@ uv run --no-sync ruff format --check .
 - [ ] 错误输出不包含测试密钥或供应商原始响应。
 - [ ] 三个 Agent 预算覆盖值和当前工作区正确传入核心。
 - [ ] `coding-agent` 项目脚本与 `python -m coding_agent` 指向同一个 `main()`。
-- [ ] 本章 8 项 CLI 测试通过，全量 50 项离线测试通过。
-- [ ] 当前开发机模块帮助入口已通过；已安装脚本入口仍标记为未验证。
+- [ ] stdout／stderr 在 legacy Windows 控制台编码下仍能输出中文。
+- [ ] 本章 9 项 CLI 测试通过，全量 51 项离线测试通过。
+- [ ] 当前开发机模块帮助入口已通过；已安装脚本入口仍标记为本机未验证，Ubuntu／Windows CI 均已通过。
 - [ ] 文档明确说明显式授权、工作目录和运行预算都不是安全沙箱。
 - [ ] 如果没有运行真实 API，验证记录明确写“真实模型未验证”。

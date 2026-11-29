@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：开源书籍与长期个人 Agent 设计
 
 - 日期：2026-11-29
-- 状态：M1 第 1–5 章与本地实现已完成，等待远端 CI 验收
+- 状态：M1 第 1–5 章与实现已验收，Ubuntu／Windows CI 通过；真实模型 API 未验证
 - 工作名称：`coding-agent`
 - Python 导入包：`coding_agent`
 - 技术基线：Python 3.12+、uv、pytest、Ruff

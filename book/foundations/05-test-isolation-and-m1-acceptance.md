@@ -25,7 +25,7 @@
 5. 建立 Ubuntu／Windows GitHub Actions 矩阵，运行相同的离线质量检查。
 6. 解释 Action 固定提交、最小权限、锁文件、超时和 `fail-fast: false` 的作用。
 7. 把 M1 能力逐项映射到测试、命令或人工检查。
-8. 如实区分本地通过、远端未验证和真实 API 未验证。
+8. 如实区分本地、远端 CI 和真实 API 各自的验证状态。
 
 ## 前置知识
 
@@ -231,7 +231,7 @@ uv run pytest tests/e2e/test_live_model.py -q
 默认全量运行实际结果：
 
 ```text
-50 passed, 1 skipped
+51 passed, 1 skipped
 ```
 
 ### 2. marker 过滤显示取消选择
@@ -243,7 +243,7 @@ uv run pytest -m "not live" -q
 实际结果：
 
 ```text
-50 passed, 1 deselected
+51 passed, 1 deselected
 ```
 
 这两个结果都证明常规测试没有访问真实 API。它们并不证明真实 API 正常。
@@ -260,20 +260,33 @@ uv run pytest -m "not live" -q
 uv run zensical build --clean
 ```
 
-当前开发机因为 `.venv` 权限和路径编码问题，实际使用已有的 `--no-sync` 环境运行测试、Ruff 和构建。CI 配置中的 `uv sync --frozen` 仍需远端验证。
+当前开发机因为 `.venv` 权限和路径编码问题，实际使用已有的 `--no-sync` 环境运行测试、Ruff 和构建。锁文件安装与两个 CLI 入口则由干净 CI 环境复验。
 
 本章实际本地结果：
 
 - Ruff：通过。
 - 格式检查：通过。
-- 离线测试：50 项通过，1 项 deselected。
-- 默认全量测试：50 项通过，1 项 skipped。
+- 离线测试：51 项通过，1 项 deselected。
+- 默认全量测试：51 项通过，1 项 skipped。
 - 书籍构建：通过。
 - CI YAML：已实际解析，矩阵包含 Ubuntu 和 Windows。
 - `python -m coding_agent --help`：本机通过。
-- `coding-agent --help`：本机未验证，已加入 CI 复验。
-- GitHub Actions 两个远端平台：未验证。
+- `coding-agent --help`：本机未验证，远端两个平台均已通过。
 - 真实模型 API：未验证。
+
+### 4. 远端 CI 的真实故障与修复记录
+
+提交 `ca40154` 的首次 [CI 运行](https://github.com/shiyinhongsama/coding-agent-from-zero/actions/runs/46282767125) 中，Ubuntu 全部通过，Windows 在 `coding-agent --help` 步骤失败。日志显示 stdout 使用 `cp1252`，中文帮助触发了 `UnicodeEncodeError`。这不是“再跑一次”可以修复的随机故障，因此没有重试掩盖它。
+
+第 4 章新增 legacy 控制台编码回归测试，并在 CLI 入口将 stdout／stderr 重配置为 UTF-8。修复提交 `f630182` 的第二次 [CI 运行](https://github.com/shiyinhongsama/coding-agent-from-zero/actions/runs/46283819423) 中，Ubuntu 和 Windows 两个 job 均实际通过，包括：
+
+- `uv sync --frozen`。
+- `coding-agent --help` 与 `python -m coding_agent --help`。
+- Ruff 和格式检查。
+- 排除 live 的离线测试。
+- 书籍构建。
+
+这次运行构成 M1 的跨平台验收证据。本机脚本入口仍单列为环境限制，真实模型 API 也仍是独立、未验证的外部契约。
 
 ## 对照实验
 
@@ -350,24 +363,24 @@ uv run zensical build --clean
 
 ![M1 能力清单、本地离线结果、本机脚本入口缺口、远端 CI 和真实 API 验证状态](../assets/images/chapter-05/m1-acceptance.svg)
 
-*图 5-3　M1 验收地图。绿色表示本地已有证据，橙色和红色保留未验证范围；M2 仍在边界之外。*
+*图 5-3　M1 验收地图。绿色表示本地或远端已有证据，橙色和红色保留未验证范围；M2 仍在边界之外。*
 
 | 验收项 | 当前证据 |
 | --- | --- |
-| uv 项目与锁文件 | 配置存在；本机普通 sync 受权限限制，远端待验证 |
+| uv 项目与锁文件 | `uv sync --frozen` 已在 Ubuntu／Windows CI 通过；本机普通 sync 受权限限制 |
 | 无 Agent 框架的最小循环 | 源码与第 3 章 10 项场景 |
 | 有限模型重试与错误分类 | 模型适配器离线测试 |
 | 三类运行限制 | Fake Model＋Stub Executor 场景 |
 | 结构化 Observation 与输出截断 | 执行器真实子进程测试 |
 | 子进程秘密隔离 | 环境白名单测试 |
-| CLI 显式授权、预算和输出契约 | 第 4 章 8 项测试 |
-| 两个入口 | 模块入口本机通过；脚本入口本机未验证，CI 已加入检查 |
-| 默认离线 | 50 项通过，1 项 skipped／deselected |
-| 跨平台 CI | 配置和 YAML 解析完成；远端未验证 |
-| 书籍与配图 | 第 1–5 章及本地构建通过 |
+| CLI 显式授权、预算和输出契约 | 第 4 章 9 项测试，包含 Windows 控制台编码回归 |
+| 两个入口 | 模块入口本机通过；两个入口均在 Ubuntu／Windows CI 通过，脚本入口本机仍未验证 |
+| 默认离线 | 51 项通过，1 项 skipped／deselected |
+| 跨平台 CI | 运行 `46283819423` 的 Ubuntu／Windows job 及全部检查步骤通过 |
+| 书籍与配图 | 第 1–5 章及本地、CI 构建通过 |
 | 真实模型 | 测试已隔离；真实调用未验证 |
 
-这张表就是 M1 的真实状态，而不是为了里程碑名称把未验证项隐藏起来。
+M1 的离线实现和跨平台验收已经完成。本机脚本入口仍记录环境限制，真实模型调用仍是独立的可选外部契约验证；二者都不能写成“已通过”，也不再阻塞已经取得证据的 M1 离线验收结论。
 
 ## 本章小结
 
@@ -376,9 +389,10 @@ uv run zensical build --clean
 - **模型与执行器替身**让控制流测试保持确定性。
 - **live marker＋环境开关**防止默认测试意外联网。
 - **skipped 与 deselected**分别记录跳过和主动过滤。
-- **Ubuntu／Windows CI**复验锁文件安装、两个 CLI 入口、静态检查、离线测试和书籍构建。
+- **Ubuntu／Windows CI**实际复验了锁文件安装、两个 CLI 入口、静态检查、离线测试和书籍构建。
+- **真实故障回归**把 Windows `cp1252` 帮助输出失败转化为可重复测试和针对性修复。
 - **验收证据分层**避免把本地、远端和真实外部契约混为一谈。
-- **未验证项保留在检查点中**，等待真实运行结果，而不是被文字掩盖。
+- **未验证项保留在检查点中**，不因为 M1 离线验收完成而改写其他事实。
 
 下一章属于 M2：从文本动作迁移到原生 Tool Calling。它需要新的书面实施计划，本章不会提前创建工具框架或文件工具。
 
@@ -387,14 +401,14 @@ uv run zensical build --clean
 完成本章后，确认：
 
 - [x] live 测试具有 marker 和默认 `skipif` 双重隔离。
-- [x] 默认全量测试实际为 50 项通过、1 项 skipped。
-- [x] `-m "not live"` 实际为 50 项通过、1 项 deselected。
+- [x] 默认全量测试实际为 51 项通过、1 项 skipped。
+- [x] `-m "not live"` 实际为 51 项通过、1 项 deselected。
 - [x] Ruff、格式检查和书籍构建在本机通过。
 - [x] CI YAML 已解析，矩阵包含 Ubuntu 和 Windows。
 - [x] CI 包含锁文件安装、两个 CLI 入口、Ruff、格式、离线测试和书籍构建。
 - [x] 第 1–5 章进入书籍导航，正文包含配图、实验、练习和源码阅读。
 - [x] 文档明确本机执行不是安全沙箱，真实模型不是常规测试前提。
 - [ ] 本机 `coding-agent --help` 脚本进程入口通过；当前仍受本机环境限制。
-- [ ] GitHub Actions Ubuntu／Windows 实际运行通过；当前未验证。
+- [x] GitHub Actions Ubuntu／Windows 实际运行通过；运行 `46283819423` 的全部检查成功。
 - [ ] 真实模型 API 显式验证；当前未运行，保持“未验证”。
-- [ ] M1 的全部未验证项在后续真实结果返回前不得改写为通过。
+- [x] M1 离线实现与跨平台 CI 已验收；本机环境限制和真实 API 状态仍分别记录。
