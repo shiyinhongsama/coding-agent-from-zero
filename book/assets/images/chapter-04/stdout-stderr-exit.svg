@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="690" viewBox="0 0 1280 690" role="img" aria-labelledby="title desc">
+  <title id="title">CLI 输出流与退出码契约</title>
+  <desc id="desc">成功时最终回答写 stdout 并返回零，配置错误写 stderr 并返回二，运行错误写 stderr 并返回一。</desc>
+  <defs><style>.title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.heading{font:700 21px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.body{font:400 16px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569}.code{font:600 17px Consolas,monospace;fill:#0f766e}.small{font:700 15px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}</style></defs>
+  <rect width="1280" height="690" rx="24" fill="#f8fafc"/>
+  <text x="52" y="60" class="title">终端输出也是接口契约</text>
+  <text x="52" y="94" class="subtitle">调用者不仅关心文本，还关心哪个输出流，以及进程最终返回什么状态。</text>
+  <rect x="70" y="140" width="1140" height="70" rx="14" fill="#e2e8f0"/>
+  <text x="135" y="183" class="small">结果</text><text x="350" y="183" class="small">stdout</text><text x="650" y="183" class="small">stderr</text><text x="1020" y="183" class="small">退出码</text>
+  <rect x="70" y="225" width="1140" height="115" rx="16" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="135" y="275" class="heading">成功</text><text x="135" y="307" class="body">AgentResult</text>
+  <text x="350" y="285" class="code">最终回答 + 换行</text><text x="650" y="285" class="body">空</text><text x="1040" y="290" class="code">0</text>
+  <rect x="70" y="360" width="1140" height="115" rx="16" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="135" y="410" class="heading">配置错误</text><text x="135" y="442" class="body">缺少密钥／空提示</text>
+  <text x="350" y="425" class="body">空</text><text x="650" y="425" class="code">配置错误: ...</text><text x="1040" y="430" class="code">2</text>
+  <rect x="70" y="495" width="1140" height="115" rx="16" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <text x="135" y="545" class="heading">运行错误</text><text x="135" y="577" class="body">模型／执行器／限制</text>
+  <text x="350" y="560" class="body">空</text><text x="650" y="560" class="code">运行失败: ...</text><text x="1040" y="565" class="code">1</text>
+  <text x="640" y="650" text-anchor="middle" class="body">stdout 可交给脚本消费；stderr 保留诊断；任何路径都不打印 API Key。</text>
+</svg>

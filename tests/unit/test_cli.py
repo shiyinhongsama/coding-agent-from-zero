@@ -1,0 +1,178 @@
+from pathlib import Path
+
+import pytest
+
+from coding_agent import cli
+from coding_agent.agent import AgentResult
+from coding_agent.errors import StepLimitExceeded
+from coding_agent.messages import ModelRequest, ModelResponse
+
+
+class FinalModel:
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        return ModelResponse(content="CLI 完成", model=request.model)
+
+
+def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
+
+
+def test_shell_requires_explicit_opt_in(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--prompt", "查看目录"])
+
+    assert caught.value.code == 2
+    assert "--allow-shell" in capsys.readouterr().err
+
+
+def test_missing_api_key_is_configuration_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+
+    exit_code = cli.main(["--prompt", "回答", "--allow-shell"])
+
+    assert exit_code == 2
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+def test_missing_model_is_configuration_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+
+    exit_code = cli.main(["--prompt", "回答", "--allow-shell"])
+
+    assert exit_code == 2
+    assert "OPENAI_MODEL" in capsys.readouterr().err
+
+
+def test_blank_prompt_is_configuration_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+
+    exit_code = cli.main(["--prompt", "   ", "--allow-shell"])
+
+    assert exit_code == 2
+    assert "--prompt 不能为空" in capsys.readouterr().err
+
+
+def test_cli_prints_only_final_answer_to_stdout(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatibleModel",
+        lambda *, client: FinalModel(),
+    )
+
+    exit_code = cli.main(["--prompt", "直接回答，不执行命令", "--allow-shell"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert captured.out == "CLI 完成\n"
+    assert captured.err == ""
+
+
+def test_runtime_error_uses_stderr_and_nonzero_exit(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatibleModel",
+        lambda *, client: FinalModel(),
+    )
+    monkeypatch.setattr(
+        cli.Agent,
+        "run",
+        lambda self, task: (_ for _ in ()).throw(
+            StepLimitExceeded("已达到最大步数限制: 8 步")
+        ),
+    )
+
+    exit_code = cli.main(["--prompt", "任务", "--allow-shell"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert captured.out == ""
+    assert "最大步数" in captured.err
+    assert "test-key" not in captured.err
+
+
+def test_nonpositive_budget_is_rejected_by_parser(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        cli.main(
+            [
+                "--prompt",
+                "任务",
+                "--allow-shell",
+                "--max-steps",
+                "0",
+            ]
+        )
+
+    assert caught.value.code == 2
+    assert "必须大于 0" in capsys.readouterr().err
+
+
+def test_cli_passes_budget_overrides_and_current_workspace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatibleModel",
+        lambda *, client: FinalModel(),
+    )
+    created = []
+
+    class RecordingAgent:
+        def __init__(self, *, model, executor, config) -> None:
+            self.model = model
+            self.executor = executor
+            self.config = config
+            created.append(self)
+
+        def run(self, task: str) -> AgentResult:
+            self.task = task
+            return AgentResult(answer="参数完成", steps=1, messages=())
+
+    monkeypatch.setattr(cli, "Agent", RecordingAgent)
+
+    exit_code = cli.main(
+        [
+            "--prompt",
+            "检查参数",
+            "--allow-shell",
+            "--max-steps",
+            "3",
+            "--max-seconds",
+            "45",
+            "--command-timeout",
+            "7",
+        ]
+    )
+
+    assert exit_code == 0
+    assert len(created) == 1
+    assert created[0].config.max_steps == 3
+    assert created[0].config.max_seconds == 45.0
+    assert created[0].config.command_timeout == 7.0
+    assert created[0].task == "检查参数"
+    assert str(Path.cwd().resolve()) in created[0].executor.description

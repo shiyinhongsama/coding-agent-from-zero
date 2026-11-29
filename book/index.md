@@ -11,11 +11,12 @@
 - [第 1 章：开发环境与第一次模型调用](foundations/01-first-model-call.md)
 - [第 2 章：让模型采取行动](foundations/02-actions-and-observations.md)
 - [第 3 章：最小 Agent 闭环与运行限制](foundations/03-agent-loop-and-limits.md)
+- [第 4 章：命令行入口与本机执行边界](foundations/04-cli-and-execution-boundary.md)
+- [第 5 章：测试隔离、跨平台 CI 与 M1 验收](foundations/05-test-isolation-and-m1-acceptance.md)
 
 ## 后续章节
 
-- 第 4 章：命令行入口与本机执行边界。
-- 第 5 章：测试隔离、CI 与 M1 检查点。
+- 第 6 章：从文本动作到原生 Tool Calling（M2，尚未开始）。
 
 ## 本地阅读
 
@@ -32,4 +33,4 @@ uv run zensical build
 
 ## 安全提示
 
-后续章节会让模型生成的 Shell 命令以当前操作系统用户权限执行。工作目录不是安全沙箱，显式确认也不是完整权限系统。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+本 Agent 会让模型生成的 Shell 命令以当前操作系统用户权限执行。工作目录不是安全沙箱，`--allow-shell` 的显式确认也不是完整权限系统。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。

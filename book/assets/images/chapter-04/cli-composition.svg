@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">CLI 组合根与依赖方向</title>
+  <desc id="desc">命令行参数和环境变量进入 CLI，CLI 创建模型、执行器、配置和 Agent，核心不反向依赖终端。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker>
+    <style>.title{font:700 34px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.subtitle{font:400 18px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#64748b}.heading{font:700 21px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#0f172a}.body{font:400 16px Inter,'Noto Sans SC','Microsoft YaHei',sans-serif;fill:#475569}.code{font:600 16px Consolas,monospace;fill:#0f766e}.arrow{fill:none;stroke:#475569;stroke-width:2.5;marker-end:url(#arrow)}</style>
+  </defs>
+  <rect width="1280" height="720" rx="24" fill="#f8fafc"/>
+  <text x="52" y="60" class="title">CLI 是组合根，不是另一套 Agent</text>
+  <text x="52" y="94" class="subtitle">界面负责组装和展示；核心继续负责模型循环、动作和限制。</text>
+  <rect x="52" y="155" width="250" height="105" rx="18" fill="#fff" stroke="#64748b" stroke-width="2"/>
+  <text x="177" y="193" text-anchor="middle" class="heading">argv</text>
+  <text x="177" y="225" text-anchor="middle" class="code">--prompt / --allow-shell</text>
+  <text x="177" y="249" text-anchor="middle" class="body">运行预算与模型超时</text>
+  <rect x="52" y="315" width="250" height="105" rx="18" fill="#fff" stroke="#64748b" stroke-width="2"/>
+  <text x="177" y="353" text-anchor="middle" class="heading">环境变量</text>
+  <text x="177" y="385" text-anchor="middle" class="code">API_KEY / MODEL / BASE_URL</text>
+  <text x="177" y="409" text-anchor="middle" class="body">秘密只用于模型客户端</text>
+  <path d="M302 207H375V270H435" class="arrow"/><path d="M302 367H375V300H435" class="arrow"/>
+  <rect x="435" y="190" width="285" height="190" rx="22" fill="#ecfeff" stroke="#0891b2" stroke-width="2.5"/>
+  <text x="577" y="236" text-anchor="middle" class="heading">CLI 组合根</text>
+  <text x="577" y="273" text-anchor="middle" class="code">main(argv) -&gt; int</text>
+  <text x="577" y="308" text-anchor="middle" class="body">校验授权与配置</text>
+  <text x="577" y="338" text-anchor="middle" class="body">创建依赖 · 捕获公开异常</text>
+  <text x="577" y="363" text-anchor="middle" class="body">渲染终端结果</text>
+  <path d="M720 250H790V185H850" class="arrow"/><path d="M720 315H850" class="arrow"/><path d="M720 340H790V455H850" class="arrow"/>
+  <rect x="850" y="130" width="340" height="110" rx="18" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"/>
+  <text x="1020" y="170" text-anchor="middle" class="heading">模型与 HTTP 客户端</text>
+  <text x="1020" y="204" text-anchor="middle" class="code">OpenAICompatibleModel</text>
+  <rect x="850" y="265" width="340" height="110" rx="18" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="1020" y="305" text-anchor="middle" class="heading">执行器与配置</text>
+  <text x="1020" y="339" text-anchor="middle" class="code">ShellExecutor / AgentConfig</text>
+  <rect x="850" y="400" width="340" height="110" rx="18" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1020" y="440" text-anchor="middle" class="heading">同一个 Agent 内核</text>
+  <text x="1020" y="474" text-anchor="middle" class="code">Agent.run(task)</text>
+  <rect x="175" y="540" width="930" height="90" rx="18" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="640" y="577" text-anchor="middle" class="heading">依赖方向：Interfaces → Core</text>
+  <text x="640" y="608" text-anchor="middle" class="body">agent.py 不导入 CLI，不读取键盘，也不调用 print()</text>
+</svg>

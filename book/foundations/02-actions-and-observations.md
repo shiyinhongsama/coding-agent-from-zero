@@ -790,3 +790,5 @@ PYTHONPATH=src uv run --no-sync pytest \
 - [ ] 文档明确说明工作目录不是安全沙箱。
 - [ ] 本章 13 项测试通过，全量离线测试保持通过。
 - [ ] 如果没有运行真实 API，验证记录明确写“真实模型未验证”。
+
+[下一章：最小 Agent 闭环与运行限制](03-agent-loop-and-limits.md)，我们会把 Action、Executor 和 Observation 接入同一个循环，并为步数、总时间和连续错误设置明确预算。
