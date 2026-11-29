@@ -15,7 +15,13 @@
 - 带步数、总时间和连续错误限制的 Agent 循环
 - 基于 Fake Model 的离线确定性测试
 
-当前包含 **39 项离线测试**。CLI、真实模型在线测试和 CI 尚未完成；当前请以书籍、源码和离线测试为主。
+当前包含 **39 项离线测试**。CLI 和真实模型在线测试尚未完成；当前请以书籍、源码和离线测试为主。
+
+## 在线阅读
+
+书籍通过 GitHub Actions 自动构建并发布到 GitHub Pages：
+
+**[从 0 构建编码智能体](https://shiyinhongsama.github.io/coding-agent-from-zero/)**
 
 ## 书籍章节
 
