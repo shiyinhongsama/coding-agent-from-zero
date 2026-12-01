@@ -1,0 +1,88 @@
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError, ValidationError
+
+from coding_agent.messages import ToolCall
+
+
+@dataclass(frozen=True, slots=True)
+class ToolDefinition:
+    name: str
+    description: str
+    parameters: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResult:
+    content: str
+    is_error: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.content, str):
+            raise TypeError("工具结果 content 必须是字符串")
+
+
+@dataclass(frozen=True, slots=True)
+class ToolContext:
+    timeout: float
+
+    def __post_init__(self) -> None:
+        if self.timeout <= 0:
+            raise ValueError("工具 timeout 必须大于 0")
+
+
+ToolHandler = Callable[[dict[str, Any], ToolContext], ToolResult]
+
+
+class ToolRegistry:
+    def __init__(self) -> None:
+        self._definitions: dict[str, ToolDefinition] = {}
+        self._handlers: dict[str, ToolHandler] = {}
+        self._validators: dict[str, Draft202012Validator] = {}
+
+    @property
+    def definitions(self) -> tuple[ToolDefinition, ...]:
+        return tuple(self._definitions.values())
+
+    def register(self, definition: ToolDefinition, handler: ToolHandler) -> None:
+        if not definition.name.strip():
+            raise ValueError("工具 name 不能为空")
+        if not definition.description.strip():
+            raise ValueError("工具 description 不能为空")
+        if definition.name in self._definitions:
+            raise ValueError(f"工具名称重复: {definition.name}")
+        try:
+            Draft202012Validator.check_schema(dict(definition.parameters))
+        except SchemaError as exc:
+            raise ValueError(f"工具 JSON Schema 无效: {definition.name}") from exc
+        self._definitions[definition.name] = definition
+        self._handlers[definition.name] = handler
+        self._validators[definition.name] = Draft202012Validator(definition.parameters)
+
+    def dispatch(self, call: ToolCall, *, context: ToolContext) -> ToolResult:
+        definition = self._definitions.get(call.name)
+        if definition is None:
+            return self._error("unknown_tool", f"未知工具: {call.name}")
+        try:
+            arguments = json.loads(call.arguments)
+        except json.JSONDecodeError as exc:
+            return self._error("invalid_json", f"工具参数不是有效 JSON: {exc.msg}")
+        if not isinstance(arguments, dict):
+            return self._error("invalid_arguments", "工具参数顶层必须是 JSON 对象")
+        try:
+            self._validators[call.name].validate(arguments)
+        except ValidationError as exc:
+            return self._error("invalid_arguments", exc.message)
+        return self._handlers[call.name](arguments, context)
+
+    @staticmethod
+    def _error(error_type: str, message: str) -> ToolResult:
+        content = json.dumps(
+            {"error": {"type": error_type, "message": message}},
+            ensure_ascii=False,
+        )
+        return ToolResult(content=content, is_error=True)

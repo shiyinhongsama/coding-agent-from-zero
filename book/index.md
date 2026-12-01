@@ -13,10 +13,11 @@
 - [第 3 章：最小 Agent 闭环与运行限制](foundations/03-agent-loop-and-limits.md)
 - [第 4 章：命令行入口与本机执行边界](foundations/04-cli-and-execution-boundary.md)
 - [第 5 章：测试隔离、跨平台 CI 与 M1 验收](foundations/05-test-isolation-and-m1-acceptance.md)
+- [第 6 章：从文本动作到原生 Tool Calling](foundations/06-native-tool-calling.md)
 
 ## 后续章节
 
-- 第 6 章：从文本动作到原生 Tool Calling（M2，尚未开始）。
+- 第 7 章：Workspace 与仓库阅读工具（M2，尚未开始）。
 
 ## 本地阅读
 

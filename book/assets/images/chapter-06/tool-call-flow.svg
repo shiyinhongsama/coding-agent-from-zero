@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" role="img" aria-labelledby="title desc">
+  <title id="title">一次原生工具调用的完整链路</title>
+  <desc id="desc">模型请求携带消息和工具定义，模型返回调用，注册表依次检查名称、JSON、对象和 Schema，合法参数才进入 handler，结果通过 tool_call_id 返回模型。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#526077"/>
+    </marker>
+    <style>
+      .title { font: 700 30px system-ui, sans-serif; fill: #172033; }
+      .section { font: 700 19px system-ui, sans-serif; fill: #172033; }
+      .box-title { font: 700 18px system-ui, sans-serif; fill: #172033; text-anchor: middle; }
+      .box-text { font: 15px system-ui, sans-serif; fill: #526077; text-anchor: middle; }
+      .small { font: 15px system-ui, sans-serif; fill: #526077; }
+      .arrow { stroke: #526077; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .model { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; }
+      .guard { fill: #fffbeb; stroke: #d97706; stroke-width: 2; }
+      .execute { fill: #f0fdf4; stroke: #16a34a; stroke-width: 2; }
+      .result { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 2; }
+    </style>
+  </defs>
+  <rect width="1200" height="790" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">一次调用：身份、校验、执行与结果关联</text>
+
+  <rect x="60" y="95" width="1080" height="100" rx="16" class="model"/>
+  <text x="90" y="133" class="section">1｜ModelRequest</text>
+  <text x="90" y="165" class="small">messages=(system, user, …)　＋　tools=(ToolDefinition(name, description, parameters), …)</text>
+
+  <path d="M600 195 V225" class="arrow"/>
+  <rect x="230" y="230" width="740" height="105" rx="16" class="model"/>
+  <text x="600" y="269" class="box-title">2｜assistant message</text>
+  <text x="600" y="300" class="box-text">content=""　tool_calls=(ToolCall(id="call-1", name="shell", arguments="{…}"),)</text>
+
+  <path d="M600 335 V365" class="arrow"/>
+  <text x="60" y="390" class="section">3｜ToolRegistry.dispatch：四道边界，全部先于 handler</text>
+  <rect x="60" y="415" width="240" height="90" rx="14" class="guard"/>
+  <text x="180" y="452" class="box-title">注册名称</text>
+  <text x="180" y="480" class="box-text">未知工具 → error</text>
+  <rect x="340" y="415" width="240" height="90" rx="14" class="guard"/>
+  <text x="460" y="452" class="box-title">JSON 解析</text>
+  <text x="460" y="480" class="box-text">非法 JSON → error</text>
+  <rect x="620" y="415" width="240" height="90" rx="14" class="guard"/>
+  <text x="740" y="452" class="box-title">对象类型</text>
+  <text x="740" y="480" class="box-text">数组／标量 → error</text>
+  <rect x="900" y="415" width="240" height="90" rx="14" class="guard"/>
+  <text x="1020" y="452" class="box-title">JSON Schema</text>
+  <text x="1020" y="480" class="box-text">缺字段／错类型 → error</text>
+  <path d="M300 460 H330 M580 460 H610 M860 460 H890" class="arrow"/>
+
+  <path d="M1020 505 V545 H600 V570" class="arrow"/>
+  <rect x="340" y="575" width="520" height="80" rx="16" class="execute"/>
+  <text x="600" y="610" class="box-title">4｜仅合法参数进入 handler</text>
+  <text x="600" y="637" class="box-text">arguments: dict　＋　ToolContext(timeout=剩余预算)</text>
+
+  <path d="M600 655 V680" class="arrow"/>
+  <rect x="205" y="685" width="790" height="75" rx="16" class="result"/>
+  <text x="600" y="716" class="box-title">5｜ToolResult(content, is_error) → Message(role="tool")</text>
+  <text x="600" y="743" class="box-text">tool_call_id="call-1"　把结果准确关联到原调用，再进入下一次模型请求</text>
+
+  <path d="M180 505 V610 H330" class="arrow"/>
+  <text x="72" y="548" class="small">任一拒绝路径：</text>
+  <text x="72" y="575" class="small">结构化错误结果，</text>
+  <text x="72" y="600" class="small">handler 调用次数为 0</text>
+</svg>

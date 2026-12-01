@@ -8,8 +8,9 @@ import httpx
 
 from coding_agent.agent import Agent, AgentConfig
 from coding_agent.errors import AgentError, ConfigurationError
-from coding_agent.executor import ShellExecutor
+from coding_agent.executor import ShellExecutor, format_observation
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 
 
 def positive_int(value: str) -> int:
@@ -26,10 +27,45 @@ def positive_float(value: str) -> float:
     return parsed
 
 
+def build_tools(executor: ShellExecutor) -> ToolRegistry:
+    registry = ToolRegistry()
+
+    def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+        result = executor.execute(str(arguments["command"]), timeout=context.timeout)
+        return ToolResult(
+            content=format_observation(result),
+            is_error=result.timed_out or result.exit_code != 0,
+        )
+
+    registry.register(
+        ToolDefinition(
+            name="shell",
+            description=(
+                "在当前工作目录执行一条 Shell 命令；"
+                "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "要执行的完整命令",
+                    }
+                },
+                "required": ["command"],
+                "additionalProperties": False,
+            },
+        ),
+        shell,
+    )
+    return registry
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="coding-agent",
-        description="M1：最小 Shell 编码 Agent（本机执行，不是沙箱）",
+        description="M2：原生 Tool Calling 编码 Agent（本机执行，不是沙箱）",
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
     parser.add_argument(
@@ -53,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.allow_shell:
-        parser.error("M1 会执行模型生成的本机命令；确认风险后显式传入 --allow-shell")
+        parser.error("M2 会执行模型生成的本机命令；确认风险后显式传入 --allow-shell")
 
     try:
         if not args.prompt.strip():
@@ -79,7 +115,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             timeout=args.model_timeout,
         ) as client:
             model = OpenAICompatibleModel(client=client)
-            agent = Agent(model=model, executor=executor, config=config)
+            agent = Agent(
+                model=model,
+                tools=build_tools(executor),
+                environment=executor.description,
+                config=config,
+            )
             result = agent.run(args.prompt)
     except ConfigurationError as exc:
         print(f"配置错误: {exc}", file=sys.stderr)

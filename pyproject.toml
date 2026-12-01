@@ -5,6 +5,7 @@ description = "Build a coding agent from zero, in Python."
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.29.0",
+    "jsonschema>=4.25.0",
 ]
 
 [project.scripts]

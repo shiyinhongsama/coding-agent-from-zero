@@ -1,0 +1,104 @@
+import json
+
+import pytest
+
+from coding_agent.messages import ToolCall
+from coding_agent.tools import (
+    ToolContext,
+    ToolDefinition,
+    ToolRegistry,
+    ToolResult,
+)
+
+
+def definition() -> ToolDefinition:
+    return ToolDefinition(
+        name="shell",
+        description="Run a command",
+        parameters={
+            "type": "object",
+            "properties": {"command": {"type": "string", "minLength": 1}},
+            "required": ["command"],
+            "additionalProperties": False,
+        },
+    )
+
+
+def context() -> ToolContext:
+    return ToolContext(timeout=5.0)
+
+
+def test_registry_defines_and_dispatches_valid_call() -> None:
+    registry = ToolRegistry()
+    observed: list[tuple[dict[str, object], float]] = []
+
+    def handler(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+        observed.append((arguments, context.timeout))
+        return ToolResult(content="ok")
+
+    registry.register(definition(), handler)
+    result = registry.dispatch(
+        ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+        context=context(),
+    )
+
+    assert result == ToolResult(content="ok")
+    assert observed == [({"command": "pwd"}, 5.0)]
+    assert registry.definitions == (definition(),)
+
+
+def test_duplicate_tool_name_is_rejected() -> None:
+    registry = ToolRegistry()
+    registry.register(definition(), lambda arguments, context: ToolResult("first"))
+    with pytest.raises(ValueError, match="重复"):
+        registry.register(definition(), lambda arguments, context: ToolResult("second"))
+
+
+def test_invalid_schema_is_rejected_at_registration() -> None:
+    registry = ToolRegistry()
+    invalid = ToolDefinition(name="bad", description="bad", parameters={"type": 42})
+    with pytest.raises(ValueError, match="Schema"):
+        registry.register(invalid, lambda arguments, context: ToolResult("never"))
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "message"),
+    [
+        ("missing", "{}", "未知工具"),
+        ("shell", "not-json", "JSON"),
+        ("shell", "[]", "对象"),
+        ("shell", "{}", "command"),
+        ("shell", '{"command":1}', "string"),
+        ("shell", '{"command":"pwd","extra":true}', "extra"),
+    ],
+)
+def test_invalid_call_never_runs_handler(
+    name: str, arguments: str, message: str
+) -> None:
+    registry = ToolRegistry()
+    calls: list[dict[str, object]] = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    result = registry.dispatch(
+        ToolCall(id="call-1", name=name, arguments=arguments),
+        context=context(),
+    )
+
+    assert result.is_error is True
+    assert message in result.content
+    assert calls == []
+
+
+def test_error_content_is_json_for_consistent_tool_feedback() -> None:
+    registry = ToolRegistry()
+    registry.register(definition(), lambda arguments, context: ToolResult("unused"))
+    result = registry.dispatch(
+        ToolCall(id="call-1", name="shell", arguments="{}"),
+        context=context(),
+    )
+    payload = json.loads(result.content)
+    assert payload["error"]["type"] == "invalid_arguments"
+    assert "command" in payload["error"]["message"]

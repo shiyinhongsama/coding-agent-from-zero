@@ -3,26 +3,22 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from coding_agent.errors import (
-    ActionParseError,
     ConsecutiveErrorLimitExceeded,
     StepLimitExceeded,
     TimeLimitExceeded,
 )
-from coding_agent.executor import Executor, format_observation
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import Model
-from coding_agent.protocol import parse_action
+from coding_agent.tools import ToolContext, ToolRegistry
 
-_SYSTEM_PROMPT = """你是一个最小编码 Agent。每次响应只能选择一种动作：
-1. 要执行命令时，只提供一个完整的 ```bash fenced code block。
-2. 任务完成时，直接给出最终文本，不要包含 Bash block。
-不要一次提供多个 Bash block。命令观察结果会以 user 消息返回。
+_SYSTEM_PROMPT = """你是一个最小编码 Agent。通过已注册工具完成需要本机操作的任务。
+任务完成时，直接给出最终文本；不要编造工具结果。
 工作目录不是安全沙箱；只执行与用户任务直接相关、可读性明确的命令。
 当前执行环境：{environment}
 """
 
-_PROTOCOL_FEEDBACK = """协议错误：{error}
-请重新响应：要么只提供一个完整且非空的 ```bash block，要么直接给最终回答。
+_EMPTY_RESPONSE_FEEDBACK = """响应既没有工具调用，也没有最终回答。
+请调用一个已注册工具，或直接给出非空最终回答。
 """
 
 
@@ -62,12 +58,14 @@ class Agent:
         self,
         *,
         model: Model,
-        executor: Executor,
+        tools: ToolRegistry,
+        environment: str,
         config: AgentConfig,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._model = model
-        self._executor = executor
+        self._tools = tools
+        self._environment = environment
         self._config = config
         self._clock = clock
 
@@ -78,7 +76,7 @@ class Agent:
         messages = [
             Message(
                 role="system",
-                content=_SYSTEM_PROMPT.format(environment=self._executor.description),
+                content=_SYSTEM_PROMPT.format(environment=self._environment),
             ),
             Message(role="user", content=task),
         ]
@@ -90,8 +88,7 @@ class Agent:
                 raise StepLimitExceeded(
                     f"已达到最大步数限制: {self._config.max_steps} 步"
                 )
-            remaining = self._remaining(started)
-            if remaining <= 0:
+            if self._remaining(started) <= 0:
                 raise TimeLimitExceeded("Agent 已达到总时间限制")
 
             response = self._model.complete(
@@ -99,47 +96,55 @@ class Agent:
                     messages=tuple(messages),
                     model=self._config.model,
                     max_tokens=self._config.max_tokens,
+                    tools=self._tools.definitions,
                 )
             )
             steps += 1
-            messages.append(Message(role="assistant", content=response.content))
+            messages.append(
+                Message(
+                    role="assistant",
+                    content=response.content,
+                    tool_calls=response.tool_calls,
+                )
+            )
 
-            try:
-                action = parse_action(response.content)
-            except ActionParseError as exc:
+            if not response.tool_calls:
+                if response.content.strip():
+                    return AgentResult(
+                        answer=response.content,
+                        steps=steps,
+                        messages=tuple(messages),
+                    )
                 consecutive_errors += 1
                 if consecutive_errors >= self._config.max_consecutive_errors:
-                    raise ConsecutiveErrorLimitExceeded(
-                        "模型响应达到连续错误限制"
-                    ) from exc
-                messages.append(
-                    Message(
-                        role="user",
-                        content=_PROTOCOL_FEEDBACK.format(error=exc),
-                    )
-                )
+                    raise ConsecutiveErrorLimitExceeded("模型响应达到连续错误限制")
+                messages.append(Message(role="user", content=_EMPTY_RESPONSE_FEEDBACK))
                 continue
 
-            if action.kind == "final":
-                return AgentResult(
-                    answer=action.content,
-                    steps=steps,
-                    messages=tuple(messages),
+            step_failed = False
+            for call in response.tool_calls:
+                remaining = self._remaining(started)
+                if remaining <= 0:
+                    raise TimeLimitExceeded("Agent 在工具执行前达到时间限制")
+                result = self._tools.dispatch(
+                    call,
+                    context=ToolContext(
+                        timeout=min(self._config.command_timeout, remaining)
+                    ),
                 )
+                messages.append(
+                    Message(
+                        role="tool",
+                        content=result.content,
+                        tool_call_id=call.id,
+                    )
+                )
+                step_failed = step_failed or result.is_error
 
-            remaining = self._remaining(started)
-            if remaining <= 0:
-                raise TimeLimitExceeded("Agent 在命令执行前达到时间限制")
-            result = self._executor.execute(
-                action.content,
-                timeout=min(self._config.command_timeout, remaining),
-            )
-            messages.append(Message(role="user", content=format_observation(result)))
-
-            if result.timed_out or result.exit_code != 0:
+            if step_failed:
                 consecutive_errors += 1
                 if consecutive_errors >= self._config.max_consecutive_errors:
-                    raise ConsecutiveErrorLimitExceeded("命令或协议达到连续错误限制")
+                    raise ConsecutiveErrorLimitExceeded("工具或响应达到连续错误限制")
             else:
                 consecutive_errors = 0
 

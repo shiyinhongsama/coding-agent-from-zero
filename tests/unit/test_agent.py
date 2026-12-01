@@ -1,4 +1,6 @@
-from collections.abc import Iterable
+import json
+import time
+from collections.abc import Callable, Iterable
 
 import pytest
 
@@ -9,8 +11,9 @@ from coding_agent.errors import (
     StepLimitExceeded,
     TimeLimitExceeded,
 )
-from coding_agent.executor import CommandResult
-from coding_agent.messages import ModelResponse
+from coding_agent.executor import CommandResult, format_observation
+from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from conftest import FakeModel
 
 
@@ -32,6 +35,15 @@ class StubExecutor:
 
 def response(content: str) -> ModelResponse:
     return ModelResponse(content=content, model="fake-model")
+
+
+def tool_response(*calls: ToolCall) -> ModelResponse:
+    return ModelResponse(content="", model="fake-model", tool_calls=calls)
+
+
+def shell_call(command: str, call_id: str = "call-1") -> ToolCall:
+    encoded = json.dumps({"command": command})
+    return ToolCall(id=call_id, name="shell", arguments=encoded)
 
 
 def success(stdout: str = "ok") -> CommandResult:
@@ -64,12 +76,52 @@ def config(**overrides: object) -> AgentConfig:
     return AgentConfig(**values)  # type: ignore[arg-type]
 
 
-def test_command_observation_then_final_answer() -> None:
-    model = FakeModel([response("```bash\npwd\n```"), response("目录已查看。")])
-    executor = StubExecutor([success("/tmp/test\n")])
-    agent = Agent(model=model, executor=executor, config=config())
+def registry_for(executor: StubExecutor) -> ToolRegistry:
+    registry = ToolRegistry()
 
-    result = agent.run("查看当前目录")
+    def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+        result = executor.execute(str(arguments["command"]), timeout=context.timeout)
+        return ToolResult(
+            content=format_observation(result),
+            is_error=result.timed_out or result.exit_code != 0,
+        )
+
+    registry.register(
+        ToolDefinition(
+            name="shell",
+            description="Run a shell command",
+            parameters={
+                "type": "object",
+                "properties": {"command": {"type": "string", "minLength": 1}},
+                "required": ["command"],
+                "additionalProperties": False,
+            },
+        ),
+        shell,
+    )
+    return registry
+
+
+def make_agent(
+    model: FakeModel,
+    executor: StubExecutor,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    **overrides: object,
+) -> Agent:
+    return Agent(
+        model=model,
+        tools=registry_for(executor),
+        environment=executor.description,
+        config=config(**overrides),
+        clock=clock,
+    )
+
+
+def test_tool_observation_then_final_answer() -> None:
+    model = FakeModel([tool_response(shell_call("pwd")), response("目录已查看。")])
+    executor = StubExecutor([success("/tmp/test\n")])
+    result = make_agent(model, executor).run("查看当前目录")
 
     assert result.answer == "目录已查看。"
     assert result.steps == 2
@@ -78,45 +130,88 @@ def test_command_observation_then_final_answer() -> None:
         "system",
         "user",
         "assistant",
-        "user",
+        "tool",
         "assistant",
     ]
-    second_request = model.requests[1]
-    assert "exit_code: 0" in second_request.messages[-1].content
-    assert "/tmp/test" in second_request.messages[-1].content
+    assert result.messages[2].tool_calls[0].id == "call-1"
+    assert result.messages[3].tool_call_id == "call-1"
+    assert "exit_code: 0" in model.requests[1].messages[-1].content
+    assert "/tmp/test" in model.requests[1].messages[-1].content
+    assert model.requests[0].tools[0].name == "shell"
 
 
 def test_final_answer_does_not_execute_shell() -> None:
     model = FakeModel([response("直接回答")])
     executor = StubExecutor()
-    agent = Agent(model=model, executor=executor, config=config())
-
-    result = agent.run("回答问题")
+    result = make_agent(model, executor).run("回答问题")
 
     assert result.answer == "直接回答"
     assert result.steps == 1
     assert executor.commands == []
 
 
-def test_protocol_error_is_fed_back_and_can_recover() -> None:
-    model = FakeModel([response("```bash\npwd"), response("恢复完成")])
-    executor = StubExecutor()
-    agent = Agent(model=model, executor=executor, config=config())
+def test_multiple_calls_run_in_order_and_keep_result_ids() -> None:
+    model = FakeModel(
+        [
+            tool_response(shell_call("first", "a"), shell_call("second", "b")),
+            response("两个命令完成"),
+        ]
+    )
+    executor = StubExecutor([success("one"), success("two")])
+    result = make_agent(model, executor).run("依次执行")
 
-    result = agent.run("测试恢复")
+    assert executor.commands == ["first", "second"]
+    tool_messages = result.messages[3:5]
+    assert [message.tool_call_id for message in tool_messages] == ["a", "b"]
+    assert [message.content for message in tool_messages] != ["", ""]
+
+
+def test_unknown_tool_is_feedback_and_never_calls_executor() -> None:
+    model = FakeModel(
+        [
+            tool_response(ToolCall(id="x", name="missing", arguments="{}")),
+            response("已报告未知工具"),
+        ]
+    )
+    executor = StubExecutor()
+    result = make_agent(model, executor).run("未知工具")
+
+    assert result.answer == "已报告未知工具"
+    assert executor.commands == []
+    feedback = model.requests[1].messages[-1]
+    assert feedback.role == "tool"
+    assert feedback.tool_call_id == "x"
+    assert "未知工具" in feedback.content
+
+
+def test_invalid_arguments_are_feedback_and_never_call_executor() -> None:
+    model = FakeModel(
+        [
+            tool_response(ToolCall(id="x", name="shell", arguments="{}")),
+            response("参数已修正"),
+        ]
+    )
+    executor = StubExecutor()
+    result = make_agent(model, executor).run("非法参数")
+
+    assert result.answer == "参数已修正"
+    assert executor.commands == []
+    assert "invalid_arguments" in model.requests[1].messages[-1].content
+
+
+def test_empty_response_is_fed_back_and_can_recover() -> None:
+    model = FakeModel([response(""), response("恢复完成")])
+    executor = StubExecutor()
+    result = make_agent(model, executor).run("测试恢复")
 
     assert result.answer == "恢复完成"
     assert result.steps == 2
-    assert "协议错误" in model.requests[1].messages[-1].content
+    assert "没有工具调用" in model.requests[1].messages[-1].content
 
 
-def test_repeated_protocol_errors_hit_limit() -> None:
+def test_repeated_empty_responses_hit_limit() -> None:
     model = FakeModel([response(""), response("")])
-    agent = Agent(
-        model=model,
-        executor=StubExecutor(),
-        config=config(max_consecutive_errors=2),
-    )
+    agent = make_agent(model, StubExecutor(), max_consecutive_errors=2)
 
     with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
         agent.run("无法恢复")
@@ -124,10 +219,10 @@ def test_repeated_protocol_errors_hit_limit() -> None:
 
 def test_repeated_nonzero_commands_hit_limit() -> None:
     model = FakeModel(
-        [response("```bash\nfalse\n```"), response("```bash\nfalse\n```")]
+        [tool_response(shell_call("false")), tool_response(shell_call("false"))]
     )
     executor = StubExecutor([failure(), failure()])
-    agent = Agent(model=model, executor=executor, config=config())
+    agent = make_agent(model, executor)
 
     with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
         agent.run("失败命令")
@@ -136,14 +231,14 @@ def test_repeated_nonzero_commands_hit_limit() -> None:
 def test_successful_command_resets_consecutive_errors() -> None:
     model = FakeModel(
         [
-            response("```bash\nbad\n```"),
-            response("```bash\ngood\n```"),
-            response("```bash\nbad\n```"),
+            tool_response(shell_call("bad")),
+            tool_response(shell_call("good")),
+            tool_response(shell_call("bad")),
             response("恢复"),
         ]
     )
     executor = StubExecutor([failure(), success(), failure()])
-    agent = Agent(model=model, executor=executor, config=config())
+    agent = make_agent(model, executor)
 
     result = agent.run("重置错误计数")
 
@@ -151,14 +246,22 @@ def test_successful_command_resets_consecutive_errors() -> None:
     assert result.steps == 4
 
 
+def test_any_failed_result_marks_whole_step_as_failed() -> None:
+    responses = [
+        tool_response(shell_call("ok-1", "a"), shell_call("bad-1", "b")),
+        tool_response(shell_call("ok-2", "c"), shell_call("bad-2", "d")),
+    ]
+    executor = StubExecutor([success(), failure(), success(), failure()])
+
+    with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
+        make_agent(FakeModel(responses), executor).run("统计失败步骤")
+    assert executor.commands == ["ok-1", "bad-1", "ok-2", "bad-2"]
+
+
 def test_step_limit_is_enforced() -> None:
-    model = FakeModel([response("```bash\npwd\n```")])
+    model = FakeModel([tool_response(shell_call("pwd"))])
     executor = StubExecutor([success()])
-    agent = Agent(
-        model=model,
-        executor=executor,
-        config=config(max_steps=1),
-    )
+    agent = make_agent(model, executor, max_steps=1)
 
     with pytest.raises(StepLimitExceeded, match="1 步"):
         agent.run("需要另一步")
@@ -167,12 +270,7 @@ def test_step_limit_is_enforced() -> None:
 def test_time_limit_is_checked_before_model_call() -> None:
     ticks = iter([0.0, 121.0])
     model = FakeModel([response("不应调用")])
-    agent = Agent(
-        model=model,
-        executor=StubExecutor(),
-        config=config(),
-        clock=lambda: next(ticks),
-    )
+    agent = make_agent(model, StubExecutor(), clock=lambda: next(ticks))
 
     with pytest.raises(TimeLimitExceeded, match="时间"):
         agent.run("超时")
@@ -181,12 +279,13 @@ def test_time_limit_is_checked_before_model_call() -> None:
 
 def test_command_timeout_uses_remaining_budget() -> None:
     ticks = iter([0.0, 10.0, 110.0, 120.0])
-    model = FakeModel([response("```bash\npwd\n```")])
+    model = FakeModel([tool_response(shell_call("pwd"))])
     executor = StubExecutor([success()])
-    agent = Agent(
-        model=model,
-        executor=executor,
-        config=config(max_seconds=120.0, command_timeout=30.0),
+    agent = make_agent(
+        model,
+        executor,
+        max_seconds=120.0,
+        command_timeout=30.0,
         clock=lambda: next(ticks),
     )
 
@@ -198,7 +297,7 @@ def test_command_timeout_uses_remaining_budget() -> None:
 
 def test_model_failure_is_not_silently_swallowed() -> None:
     model = FakeModel([ModelError("offline")])
-    agent = Agent(model=model, executor=StubExecutor(), config=config())
+    agent = make_agent(model, StubExecutor())
 
     with pytest.raises(ModelError, match="offline"):
         agent.run("网络失败")

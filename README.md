@@ -6,20 +6,21 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，等待进入 M2**。当前包括：
+项目处于 **M1 已验收，M2 进行中（第 6 章完成）**。当前包括：
 
 - 无框架、可连接真实 OpenAI-compatible 服务的最小开篇示例
 - OpenAI-compatible 模型适配器、统一消息、错误分类和有限重试
-- 最小 Bash 动作协议与解析器
+- 原生 Tool Calling、供应商无关的 ToolCall 和 tool 结果消息
+- ToolRegistry、JSON Schema 执行前校验、参数错误反馈和顺序多调用
+- 前序章节使用过的最小 Bash 动作协议与解析器（当前主循环不再使用）
 - 跨平台 ShellExecutor、超时、环境白名单和输出截断
-- Observation 格式化
 - 带步数、总时间和连续错误限制的 Agent 循环
 - 显式 `--allow-shell`、预算参数、输出流和退出码契约的 CLI
 - 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-当前离线基线为 **51 项测试通过，1 项真实模型测试默认跳过**。GitHub Actions 已在 Ubuntu 和 Windows 验证锁文件安装、两个 CLI 入口及全部离线检查。模块帮助入口已在本机通过；已安装脚本入口仍受本机虚拟环境权限和路径编码影响，未在这台开发机验证。真实模型 API 仍未运行，保持“未验证”。
+当前本地基线为 **74 项离线测试通过，2 项真实模型测试默认跳过**。2026-12-01 已使用 DeepSeek `deepseek-flash` 显式运行并通过这 2 项 `live` 测试，分别覆盖文本响应和不执行命令的原生工具调用；另通过 `python -m coding_agent` 包入口完成一次只读当前目录查询的完整闭环。M1 提交的 GitHub Actions 已在 Ubuntu 和 Windows 验证锁文件安装、两个 CLI 入口及全部离线检查；本章本地改动尚未重新运行远端 CI。模块帮助入口和本机包入口已通过；已安装脚本入口仍受本机虚拟环境权限和路径编码影响，未在这台开发机验证。
 
 ## 在线阅读
 
@@ -34,8 +35,9 @@
 3. [最小 Agent 闭环与运行限制](book/foundations/03-agent-loop-and-limits.md)
 4. [命令行入口与本机执行边界](book/foundations/04-cli-and-execution-boundary.md)
 5. [测试隔离、跨平台 CI 与 M1 验收](book/foundations/05-test-isolation-and-m1-acceptance.md)
+6. [从文本动作到原生 Tool Calling](book/foundations/06-native-tool-calling.md)
 
-第 6 章将进入 M2：从文本动作迁移到原生 Tool Calling。该阶段尚未开始，需要独立实施计划。
+第 7 章将加入 Workspace 与仓库阅读工具，该阶段尚未开始。
 
 ## 本地阅读
 

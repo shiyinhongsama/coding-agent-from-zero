@@ -9,8 +9,9 @@ from coding_agent.errors import (
     ModelRequestError,
     ModelResponseError,
 )
-from coding_agent.messages import Message, ModelRequest
+from coding_agent.messages import Message, ModelRequest, ToolCall
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.tools import ToolDefinition
 
 
 def make_request() -> ModelRequest:
@@ -227,3 +228,142 @@ def test_retry_budget_is_bounded_and_error_hides_response_body() -> None:
 
     assert calls == 2
     assert "private provider diagnostics" not in str(caught.value)
+
+
+def test_complete_encodes_tool_definitions_and_message_links() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return success_response(request)
+
+    client = httpx.Client(
+        base_url="https://example.test/v1/",
+        transport=httpx.MockTransport(handler),
+    )
+    model = OpenAICompatibleModel(client=client)
+    call = ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}')
+    request = ModelRequest(
+        messages=(
+            Message(role="assistant", content="", tool_calls=(call,)),
+            Message(role="tool", content="result", tool_call_id="call-1"),
+        ),
+        model="test-model",
+        tools=(
+            ToolDefinition(
+                name="shell",
+                description="Run a command",
+                parameters={"type": "object"},
+            ),
+        ),
+    )
+
+    model.complete(request)
+
+    payload = json.loads(captured[0].content)
+    assert payload["messages"] == [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "arguments": '{"command":"pwd"}',
+                    },
+                }
+            ],
+        },
+        {"role": "tool", "content": "result", "tool_call_id": "call-1"},
+    ]
+    assert payload["tools"] == [
+        {
+            "type": "function",
+            "function": {
+                "name": "shell",
+                "description": "Run a command",
+                "parameters": {"type": "object"},
+            },
+        }
+    ]
+
+
+def test_complete_decodes_tool_call_with_null_content() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call-1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "shell",
+                                        "arguments": "not-json-is-preserved",
+                                    },
+                                }
+                            ],
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ],
+            },
+        )
+
+    client = httpx.Client(
+        base_url="https://example.test/v1/",
+        transport=httpx.MockTransport(handler),
+    )
+    response = OpenAICompatibleModel(client=client).complete(make_request())
+
+    assert response.content == ""
+    assert response.tool_calls == (
+        ToolCall(
+            id="call-1",
+            name="shell",
+            arguments="not-json-is-preserved",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "tool_calls",
+    [
+        [{"id": "call-1", "function": {"name": "shell"}}],
+        [{"id": "call-1", "function": {"name": "shell", "arguments": {}}}],
+        [
+            {"id": "same", "function": {"name": "a", "arguments": "{}"}},
+            {"id": "same", "function": {"name": "b", "arguments": "{}"}},
+        ],
+    ],
+)
+def test_malformed_tool_calls_are_not_retried(tool_calls: list[object]) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": "ignored", "tool_calls": tool_calls}}
+                ]
+            },
+        )
+
+    client = httpx.Client(
+        base_url="https://example.test/v1/",
+        transport=httpx.MockTransport(handler),
+    )
+    model = OpenAICompatibleModel(client=client, sleep=lambda _: None)
+    with pytest.raises(ModelResponseError):
+        model.complete(make_request())
+    assert calls == 1

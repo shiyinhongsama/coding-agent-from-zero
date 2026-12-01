@@ -159,9 +159,10 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     created = []
 
     class RecordingAgent:
-        def __init__(self, *, model, executor, config) -> None:
+        def __init__(self, *, model, tools, environment, config) -> None:
             self.model = model
-            self.executor = executor
+            self.tools = tools
+            self.environment = environment
             self.config = config
             created.append(self)
 
@@ -191,4 +192,7 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     assert created[0].config.max_seconds == 45.0
     assert created[0].config.command_timeout == 7.0
     assert created[0].task == "检查参数"
-    assert str(Path.cwd().resolve()) in created[0].executor.description
+    assert str(Path.cwd().resolve()) in created[0].environment
+    assert [tool.name for tool in created[0].tools.definitions] == ["shell"]
+    schema = created[0].tools.definitions[0].parameters
+    assert schema["required"] == ["command"]

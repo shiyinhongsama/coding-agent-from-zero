@@ -1,7 +1,7 @@
 import random
 import time
 from collections.abc import Callable
-from typing import NoReturn, Protocol
+from typing import Any, NoReturn, Protocol
 
 import httpx
 
@@ -11,7 +11,13 @@ from coding_agent.errors import (
     ModelRequestError,
     ModelResponseError,
 )
-from coding_agent.messages import ModelRequest, ModelResponse, Usage
+from coding_agent.messages import (
+    Message,
+    ModelRequest,
+    ModelResponse,
+    ToolCall,
+    Usage,
+)
 
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
@@ -41,14 +47,23 @@ class OpenAICompatibleModel:
         self._jitter = jitter
 
     def complete(self, request: ModelRequest) -> ModelResponse:
-        payload = {
+        payload: dict[str, Any] = {
             "model": request.model,
-            "messages": [
-                {"role": message.role, "content": message.content}
-                for message in request.messages
-            ],
+            "messages": [self._encode_message(message) for message in request.messages],
             "max_tokens": request.max_tokens,
         }
+        if request.tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": dict(tool.parameters),
+                    },
+                }
+                for tool in request.tools
+            ]
 
         for attempt in range(self._max_retries + 1):
             try:
@@ -81,6 +96,62 @@ class OpenAICompatibleModel:
         raise AssertionError("unreachable")
 
     @staticmethod
+    def _encode_message(message: Message) -> dict[str, Any]:
+        encoded: dict[str, Any] = {
+            "role": message.role,
+            "content": message.content,
+        }
+        if message.tool_calls:
+            encoded["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": call.arguments,
+                    },
+                }
+                for call in message.tool_calls
+            ]
+        if message.tool_call_id is not None:
+            encoded["tool_call_id"] = message.tool_call_id
+        return encoded
+
+    @staticmethod
+    def _decode_tool_calls(raw_calls: object) -> tuple[ToolCall, ...]:
+        if raw_calls is None:
+            return ()
+        if not isinstance(raw_calls, list):
+            raise ModelResponseError("模型响应 tool_calls 必须是数组")
+
+        decoded: list[ToolCall] = []
+        ids: set[str] = set()
+        for raw_call in raw_calls:
+            try:
+                if not isinstance(raw_call, dict) or not isinstance(
+                    raw_call["function"], dict
+                ):
+                    raise ModelResponseError("模型响应 tool_call 结构无效")
+                function = raw_call["function"]
+                call_id = raw_call["id"]
+                name = function["name"]
+                arguments = function["arguments"]
+                if (
+                    not isinstance(call_id, str)
+                    or not isinstance(name, str)
+                    or not isinstance(arguments, str)
+                ):
+                    raise ModelResponseError("模型响应 tool_call 字段类型无效")
+                call = ToolCall(id=call_id, name=name, arguments=arguments)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ModelResponseError("模型响应 tool_call 字段无效") from exc
+            if call.id in ids:
+                raise ModelResponseError("模型响应包含重复的工具调用 id")
+            ids.add(call.id)
+            decoded.append(call)
+        return tuple(decoded)
+
+    @staticmethod
     def _decode(response: httpx.Response, request: ModelRequest) -> ModelResponse:
         try:
             data = response.json()
@@ -89,14 +160,22 @@ class OpenAICompatibleModel:
 
         try:
             choice = data["choices"][0]
-            content = choice["message"]["content"]
+            raw_message = choice["message"]
+            if not isinstance(raw_message, dict):
+                raise ModelResponseError("模型响应 message 结构无效")
+            content = raw_message.get("content")
+            tool_calls = OpenAICompatibleModel._decode_tool_calls(
+                raw_message.get("tool_calls")
+            )
         except (KeyError, IndexError, TypeError) as exc:
-            raise ModelResponseError("模型响应缺少 choices/message/content") from exc
+            raise ModelResponseError("模型响应缺少 choices/message") from exc
 
+        if content is None:
+            content = ""
         if not isinstance(content, str):
-            raise ModelResponseError("M1 只支持字符串 message.content")
-        if not content.strip():
-            raise _EmptyResponseError("empty model content")
+            raise ModelResponseError("模型响应 content 必须是字符串或 null")
+        if not tool_calls and not content.strip():
+            raise _EmptyResponseError("empty model response")
 
         raw_usage = data.get("usage")
         usage = None
@@ -120,6 +199,7 @@ class OpenAICompatibleModel:
             model=model,
             stop_reason=stop_reason,
             usage=usage,
+            tool_calls=tool_calls,
         )
 
     @staticmethod
