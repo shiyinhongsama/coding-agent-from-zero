@@ -675,6 +675,6 @@ uv run pytest -m "not live" -q
 uv run zensical build --clean
 ```
 
-本机开发环境使用 `PYTHONPATH=src uv run --no-sync ...` 绕过已知的 editable install 权限／路径问题；模块帮助入口已验证，已安装 `coding-agent` 脚本入口仍未在这台机器验证。远端 CI 记录属于此前 M1 提交，本章本地改动尚未提交、推送或重新运行远端 CI。
+本机开发环境使用 `PYTHONPATH=src uv run --no-sync ...` 绕过已知的 editable install 权限／路径问题；模块帮助入口和本机包入口已验证，已安装 `coding-agent` 脚本入口仍未在这台机器验证。第 6 章提交 `bf1ab95` 的 CI 运行 `46667307819` 已在 Ubuntu 和 Windows 通过锁文件安装、两个 CLI 入口、静态检查、离线测试和书籍构建；Publish book 运行 `46667307707` 的构建与 Pages 部署均已成功，线上章节已核对。
 
 **M1 已验收；M2 进行中，第 6 章完成。** 下一章才会加入 Workspace 与仓库阅读工具，并用路径规范化、符号链接检查和输出限制减少对任意 Shell 的依赖。

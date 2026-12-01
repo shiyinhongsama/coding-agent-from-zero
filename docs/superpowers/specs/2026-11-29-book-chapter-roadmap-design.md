@@ -83,7 +83,7 @@
 | 第 8 章 | 安全写入与精确编辑 | `write_file`、`edit_file`、读取后覆盖、唯一匹配、失败不部分写入、敏感路径保护 | 精确编辑失败不会破坏文件；模糊匹配和未授权覆盖被拒绝；成功与失败均有结构化结果 |
 | 第 9 章 | 复现失败测试：完成第一次 Bug 修复 | 阅读、编辑、测试反馈、`finish`、Git diff、临时仓库综合场景 | Fake Model 驱动 Agent 复现并修复失败测试；最终输出包含验证结果和变更摘要；编辑失败无残留破坏 |
 
-**当前进度（2026-12-01）**：第 6 章已完成本地实现与书籍编写。主循环使用原生 Tool Calling，统一 ToolCall／tool 消息、OpenAI-compatible 编解码、ToolRegistry 和 JSON Schema 执行前校验；非法参数零副作用，多调用按顺序执行，既有运行预算保留。实施计划为 `docs/superpowers/plans/2026-12-01-chapter-06-native-tool-calling.md`。DeepSeek `deepseek-flash` 的文本与原生工具调用 live 测试、一次只读命令完整 CLI 闭环已在本机验证；已安装脚本入口和本章远端 CI 尚未重新验证。
+**当前进度（2026-12-01）**：第 6 章已完成本地实现与书籍编写。主循环使用原生 Tool Calling，统一 ToolCall／tool 消息、OpenAI-compatible 编解码、ToolRegistry 和 JSON Schema 执行前校验；非法参数零副作用，多调用按顺序执行，既有运行预算保留。实施计划为 `docs/superpowers/plans/2026-12-01-chapter-06-native-tool-calling.md`。DeepSeek `deepseek-flash` 的文本与原生工具调用 live 测试、一次只读命令完整 CLI 闭环已在本机验证；第 6 章提交 `bf1ab95` 的 Ubuntu／Windows CI 和书籍 Pages 发布均已通过。已安装脚本入口在这台开发机仍未验证。
 
 **M2 综合成果**：Agent 能阅读仓库、精确修改文件、运行测试并展示 Git diff，完成一个小型 Bug 修复闭环。
 

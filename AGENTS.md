@@ -14,7 +14,7 @@
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
-第 6 章独立实施计划位于 `docs/superpowers/plans/2026-12-01-chapter-06-native-tool-calling.md`。当前本地基线为 74 项离线测试通过、2 项 live 测试默认跳过；模块帮助入口和本机包入口已通过。2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过 2 项 live 测试，覆盖文本响应和不执行命令的原生工具调用；另完成一次只读当前目录查询的完整 CLI 闭环。M1 提交 `f630182` 的 GitHub Actions 运行 `46283819423` 已在 Ubuntu 和 Windows 验证锁文件安装、两个 CLI 入口、静态检查、离线测试和书籍构建；本章本地改动尚未重新运行远端 CI。已安装脚本入口在这台开发机仍受虚拟环境权限和路径编码影响，不能写为本机通过。
+第 6 章独立实施计划位于 `docs/superpowers/plans/2026-12-01-chapter-06-native-tool-calling.md`。当前本地基线为 74 项离线测试通过、2 项 live 测试默认跳过；模块帮助入口和本机包入口已通过。2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过 2 项 live 测试，覆盖文本响应和不执行命令的原生工具调用；另完成一次只读当前目录查询的完整 CLI 闭环。第 6 章提交 `bf1ab95` 的 CI 运行 `46667307819` 已在 Ubuntu 和 Windows 通过锁文件安装、两个 CLI 入口、静态检查、离线测试和书籍构建；Publish book 运行 `46667307707` 的构建与 Pages 部署均已成功，线上章节已核对。已安装脚本入口在这台开发机仍受虚拟环境权限和路径编码影响，不能写为本机通过。
 
 不要提前实现或搭建后续章节的空目录与骨架，包括 Workspace 与文件工具、扩展系统、MCP、子 Agent、权限矩阵、完整会话树、ACP、SSH 或完整目标架构。开始后续编码前，应有对应当前里程碑或章节的书面实施计划；不要用一次大型实现代替渐进交付。
 
