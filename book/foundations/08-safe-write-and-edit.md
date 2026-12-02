@@ -244,9 +244,7 @@ if snapshot.text.find(old_text, first + 1) >= 0:
         "match_not_unique", f"old_text 匹配不唯一，请增加上下文: {path}"
     )
 
-updated = (
-    snapshot.text[:first] + new_text + snapshot.text[first + len(old_text) :]
-)
+updated = snapshot.text[:first] + new_text + snapshot.text[first + len(old_text) :]
 ```
 
 第二次搜索从 `first + 1` 开始，而不是从 `first + len(old_text)` 开始，因此能发现重叠匹配：
@@ -266,9 +264,7 @@ updated = (
 encoded = updated.encode("utf-8")
 data = codecs.BOM_UTF8 + encoded if snapshot.had_bom else encoded
 if len(data) > self._max_file_bytes:
-    raise WorkspaceError(
-        "file_too_large", f"编辑结果超过 {self._max_file_bytes} 字节"
-    )
+    raise WorkspaceError("file_too_large", f"编辑结果超过 {self._max_file_bytes} 字节")
 ```
 
 原文件有 BOM 时，只重新添加一个 BOM；`utf-8-sig` 解码已经移除了原 BOM，不会把它重复复制到正文。
@@ -529,8 +525,8 @@ PYTHONPATH=src uv run --no-sync pytest -q
 ```python
 text = "aaa"
 old_text = "aa"
-print(text.count(old_text))                 # 1：非重叠计数
-print(text.find(old_text))                  # 0
+print(text.count(old_text))  # 1：非重叠计数
+print(text.find(old_text))  # 0
 print(text.find(old_text, text.find(old_text) + 1))  # 1：第二个潜在起点
 ```
 
