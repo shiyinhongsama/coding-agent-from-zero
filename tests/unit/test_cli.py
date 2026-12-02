@@ -22,11 +22,12 @@ def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
 
 
-def tool_names(root: Path, allow_shell: bool) -> list[str]:
+def tool_names(root: Path, allow_shell: bool, allow_write: bool) -> list[str]:
     registry = cli.build_tools(
         executor=ShellExecutor(workspace=root),
         workspace=Workspace(root),
         allow_shell=allow_shell,
+        allow_write=allow_write,
     )
     return [tool.name for tool in registry.definitions]
 
@@ -60,17 +61,53 @@ def test_shell_requires_explicit_opt_in(
 
 
 def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> None:
-    assert tool_names(tmp_path, allow_shell=False) == [
+    assert tool_names(tmp_path, allow_shell=False, allow_write=False) == [
         "list_files",
         "read_file",
         "search_text",
     ]
-    assert tool_names(tmp_path, allow_shell=True) == [
+    assert tool_names(tmp_path, allow_shell=True, allow_write=False) == [
         "list_files",
         "read_file",
         "search_text",
         "shell",
     ]
+
+
+@pytest.mark.parametrize(
+    ("allow_write", "allow_shell", "expected"),
+    [
+        (False, False, ["list_files", "read_file", "search_text"]),
+        (False, True, ["list_files", "read_file", "search_text", "shell"]),
+        (
+            True,
+            False,
+            ["list_files", "read_file", "search_text", "write_file", "edit_file"],
+        ),
+        (
+            True,
+            True,
+            [
+                "list_files",
+                "read_file",
+                "search_text",
+                "write_file",
+                "edit_file",
+                "shell",
+            ],
+        ),
+    ],
+)
+def test_write_and_shell_have_independent_opt_ins(
+    tmp_path: Path,
+    allow_write: bool,
+    allow_shell: bool,
+    expected: list[str],
+) -> None:
+    assert (
+        tool_names(tmp_path, allow_write=allow_write, allow_shell=allow_shell)
+        == expected
+    )
 
 
 def test_missing_api_key_is_configuration_error(
@@ -205,6 +242,7 @@ def test_cli_passes_budget_overrides_and_current_workspace(
             "--prompt",
             "检查参数",
             "--allow-shell",
+            "--allow-write",
             "--max-steps",
             "3",
             "--max-seconds",
@@ -225,6 +263,8 @@ def test_cli_passes_budget_overrides_and_current_workspace(
         "list_files",
         "read_file",
         "search_text",
+        "write_file",
+        "edit_file",
         "shell",
     ]
     schema = created[0].tools.definitions[-1].parameters

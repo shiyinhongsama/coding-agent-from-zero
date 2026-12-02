@@ -34,9 +34,10 @@ def build_tools(
     executor: ShellExecutor,
     workspace: Workspace,
     allow_shell: bool,
+    allow_write: bool,
 ) -> ToolRegistry:
     registry = ToolRegistry()
-    register_file_tools(registry, workspace)
+    register_file_tools(registry, workspace, allow_write=allow_write)
 
     if allow_shell:
 
@@ -77,13 +78,20 @@ def build_tools(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="coding-agent",
-        description="M2：默认只读的编码 Agent；显式授权后可执行本机 Shell（不是沙箱）",
+        description=(
+            "M2：默认只读的编码 Agent；写文件和 Shell 需分别显式授权，均不是沙箱"
+        ),
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
     parser.add_argument(
+        "--allow-write",
+        action="store_true",
+        help="允许模型通过 write_file 和 edit_file 修改 Workspace 内的文本文件",
+    )
+    parser.add_argument(
         "--allow-shell",
         action="store_true",
-        help="在只读文件工具之外，额外允许模型生成的命令以当前用户权限执行",
+        help="在文件工具之外，额外允许模型生成的命令以当前用户权限执行",
     )
     parser.add_argument("--max-steps", type=positive_int, default=8)
     parser.add_argument("--max-seconds", type=positive_float, default=120.0)
@@ -120,10 +128,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         root = Path.cwd()
         executor = ShellExecutor(workspace=root)
+        workspace = Workspace(root)
         tools = build_tools(
             executor=executor,
-            workspace=Workspace(root),
+            workspace=workspace,
             allow_shell=args.allow_shell,
+            allow_write=args.allow_write,
         )
         with httpx.Client(
             base_url=base_url,

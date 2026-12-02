@@ -358,3 +358,146 @@ def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
     assert observations[1]["content"] == "src/example.py:1:needle = 42"
     assert model.requests[1].messages[-2].tool_call_id == "read-1"
     assert model.requests[1].messages[-1].tool_call_id == "search-1"
+
+
+def test_agent_reads_edits_and_rereads_without_shell(tmp_path: Path) -> None:
+    target = tmp_path / "example.py"
+    target.write_bytes(b"value = 1\n")
+    model = FakeModel(
+        [
+            tool_response(
+                ToolCall(
+                    id="read-1",
+                    name="read_file",
+                    arguments='{"path":"example.py"}',
+                )
+            ),
+            tool_response(
+                ToolCall(
+                    id="edit-1",
+                    name="edit_file",
+                    arguments=json.dumps(
+                        {
+                            "path": "example.py",
+                            "old_text": "value = 1",
+                            "new_text": "value = 2",
+                        }
+                    ),
+                )
+            ),
+            tool_response(
+                ToolCall(
+                    id="read-2",
+                    name="read_file",
+                    arguments='{"path":"example.py"}',
+                )
+            ),
+            response("已将 value 改为 2，并重读确认。"),
+        ]
+    )
+    registry = ToolRegistry()
+    register_file_tools(registry, Workspace(tmp_path), allow_write=True)
+    agent = Agent(
+        model=model,
+        tools=registry,
+        environment="OS=test; workspace=write-enabled; shell=unavailable",
+        config=config(),
+    )
+
+    result = agent.run("把 value 改为 2 并确认")
+
+    assert result.answer == "已将 value 改为 2，并重读确认。"
+    assert result.steps == 4
+    assert target.read_bytes() == b"value = 2\n"
+    observations = [
+        json.loads(message.content)
+        for message in result.messages
+        if message.role == "tool"
+    ]
+    assert observations[0]["content"] == "1\tvalue = 1"
+    assert observations[1]["type"] == "file_edited"
+    assert observations[1]["replacements"] == 1
+    assert observations[2]["content"] == "1\tvalue = 2"
+    assert [tool.name for tool in model.requests[0].tools] == [
+        "list_files",
+        "read_file",
+        "search_text",
+        "write_file",
+        "edit_file",
+    ]
+
+
+def write_agent(model: FakeModel, root: Path) -> Agent:
+    registry = ToolRegistry()
+    register_file_tools(registry, Workspace(root), allow_write=True)
+    return Agent(
+        model=model,
+        tools=registry,
+        environment="OS=test; workspace=write-enabled; shell=unavailable",
+        config=config(),
+    )
+
+
+def test_agent_unread_overwrite_is_feedback_without_side_effects(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"original")
+    model = FakeModel(
+        [
+            tool_response(
+                ToolCall(
+                    id="write-1",
+                    name="write_file",
+                    arguments=json.dumps(
+                        {"path": "a.txt", "content": "new", "overwrite": True}
+                    ),
+                )
+            ),
+            response("覆盖被拒绝；需要先完整读取文件。"),
+        ]
+    )
+
+    result = write_agent(model, tmp_path).run("覆盖 a.txt")
+
+    observation = json.loads(result.messages[3].content)
+    assert result.messages[3].role == "tool"
+    assert observation["error"]["type"] == "read_required"
+    assert target.read_bytes() == b"original"
+    assert result.answer == "覆盖被拒绝；需要先完整读取文件。"
+
+
+def test_agent_ambiguous_edit_is_feedback_without_side_effects(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"alpha beta alpha")
+    model = FakeModel(
+        [
+            tool_response(
+                ToolCall(id="read-1", name="read_file", arguments='{"path":"a.txt"}')
+            ),
+            tool_response(
+                ToolCall(
+                    id="edit-1",
+                    name="edit_file",
+                    arguments=json.dumps(
+                        {"path": "a.txt", "old_text": "alpha", "new_text": "x"}
+                    ),
+                )
+            ),
+            response("匹配不唯一；需要提供更多上下文。"),
+        ]
+    )
+
+    result = write_agent(model, tmp_path).run("把 alpha 改为 x")
+
+    observations = [
+        json.loads(message.content)
+        for message in result.messages
+        if message.role == "tool"
+    ]
+    assert observations[0]["type"] == "file_content"
+    assert observations[1]["error"]["type"] == "match_not_unique"
+    assert target.read_bytes() == b"alpha beta alpha"
+    assert result.answer == "匹配不唯一；需要提供更多上下文。"

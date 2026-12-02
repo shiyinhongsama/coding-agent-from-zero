@@ -4,17 +4,26 @@ from dataclasses import asdict
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import (
     DirectoryListing,
+    FileEditResult,
     FilePage,
+    FileWriteResult,
     SearchResult,
     Workspace,
     WorkspaceError,
 )
 
+FileToolResult = (
+    DirectoryListing | FilePage | SearchResult | FileWriteResult | FileEditResult
+)
 
-def register_file_tools(registry: ToolRegistry, workspace: Workspace) -> None:
-    def success_result(
-        result_type: str, result: DirectoryListing | FilePage | SearchResult
-    ) -> ToolResult:
+
+def register_file_tools(
+    registry: ToolRegistry,
+    workspace: Workspace,
+    *,
+    allow_write: bool = False,
+) -> None:
+    def success_result(result_type: str, result: FileToolResult) -> ToolResult:
         content = {"type": result_type, **asdict(result)}
         return ToolResult(content=json.dumps(content, ensure_ascii=False))
 
@@ -55,6 +64,28 @@ def register_file_tools(registry: ToolRegistry, workspace: Workspace) -> None:
         except WorkspaceError as exc:
             return error_result(exc.kind, str(exc))
         return success_result("search_results", result)
+
+    def write_file(arguments: dict[str, object], _context: ToolContext) -> ToolResult:
+        try:
+            result = workspace.write_file(
+                str(arguments["path"]),
+                str(arguments["content"]),
+                overwrite=bool(arguments.get("overwrite", False)),
+            )
+        except WorkspaceError as exc:
+            return error_result(exc.kind, str(exc))
+        return success_result("file_written", result)
+
+    def edit_file(arguments: dict[str, object], _context: ToolContext) -> ToolResult:
+        try:
+            result = workspace.edit_file(
+                str(arguments["path"]),
+                str(arguments["old_text"]),
+                str(arguments["new_text"]),
+            )
+        except WorkspaceError as exc:
+            return error_result(exc.kind, str(exc))
+        return success_result("file_edited", result)
 
     registry.register(
         ToolDefinition(
@@ -143,4 +174,69 @@ def register_file_tools(registry: ToolRegistry, workspace: Workspace) -> None:
             },
         ),
         search_text,
+    )
+    if not allow_write:
+        return
+
+    registry.register(
+        ToolDefinition(
+            name="write_file",
+            description=(
+                "在 Workspace 内创建或覆盖 UTF-8 文本文件；"
+                "已有文件需完整读取并显式覆盖。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Workspace 相对文件路径",
+                    },
+                    "content": {
+                        "type": "string",
+                        "maxLength": 256 * 1024,
+                        "description": "要写入的完整 UTF-8 文本内容",
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "是否显式允许覆盖已完整读取的已有文件",
+                    },
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+        ),
+        write_file,
+    )
+    registry.register(
+        ToolDefinition(
+            name="edit_file",
+            description=(
+                "修改 Workspace 内的 UTF-8 文本文件；修改前需完整读取，"
+                "只替换唯一精确文本，不做模糊匹配。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Workspace 相对文件路径",
+                    },
+                    "old_text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "必须精确且唯一匹配的原文本",
+                    },
+                    "new_text": {
+                        "type": "string",
+                        "maxLength": 256 * 1024,
+                        "description": "用于替换唯一匹配的新文本",
+                    },
+                },
+                "required": ["path", "old_text", "new_text"],
+                "additionalProperties": False,
+            },
+        ),
+        edit_file,
     )

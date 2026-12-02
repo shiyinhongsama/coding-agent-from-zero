@@ -1,3 +1,8 @@
+import codecs
+import hashlib
+import os
+import shutil
+import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -33,6 +38,28 @@ class SearchResult:
     truncated: bool
 
 
+@dataclass(frozen=True, slots=True)
+class FileWriteResult:
+    path: str
+    operation: str
+    bytes_written: int
+
+
+@dataclass(frozen=True, slots=True)
+class FileEditResult:
+    path: str
+    replacements: int
+    bytes_written: int
+
+
+@dataclass(frozen=True, slots=True)
+class _FileSnapshot:
+    data: bytes
+    text: str
+    had_bom: bool
+    digest: bytes
+
+
 class WorkspaceError(Exception):
     def __init__(self, kind: str, message: str) -> None:
         super().__init__(message)
@@ -57,6 +84,7 @@ class Workspace:
         self._max_file_bytes = max_file_bytes
         self._max_content_chars = max_content_chars
         self._max_search_files = max_search_files
+        self._read_digests: dict[Path, bytes] = {}
 
     def resolve(self, path: str) -> Path:
         if not path.strip() or "\0" in path:
@@ -101,7 +129,8 @@ class Workspace:
         if not 1 <= line_count <= 2000:
             raise ValueError("line_count 必须在 1 到 2000 之间")
         file_path = self.resolve(path)
-        lines = self._read_text(file_path).splitlines()
+        snapshot = self._read_snapshot(file_path)
+        lines = snapshot.text.splitlines()
         numbered = (
             f"{line_number}\t{line}"
             for line_number, line in enumerate(
@@ -111,7 +140,7 @@ class Workspace:
         content, returned, truncated = self._bounded_lines(numbered, limit=line_count)
         end_line = start_line + returned - 1
         next_start_line = end_line + 1 if truncated and end_line < len(lines) else None
-        return FilePage(
+        page = FilePage(
             path=self._relative(file_path),
             content=content,
             start_line=start_line,
@@ -119,6 +148,89 @@ class Workspace:
             total_lines=len(lines),
             truncated=truncated,
             next_start_line=next_start_line,
+        )
+        if page.start_line == 1 and not page.truncated:
+            self._read_digests[file_path] = snapshot.digest
+        return page
+
+    def write_file(
+        self,
+        path: str,
+        content: str,
+        *,
+        overwrite: bool = False,
+    ) -> FileWriteResult:
+        target = self.resolve(path)
+        self._assert_mutable_path(target)
+        existed = target.exists()
+        if existed:
+            if not target.is_file():
+                raise WorkspaceError(
+                    "not_a_file", f"不是文件: {self._relative(target)}"
+                )
+            if not overwrite:
+                raise WorkspaceError(
+                    "overwrite_required",
+                    f"覆盖已有文件必须显式设置 overwrite=true: {path}",
+                )
+            self._assert_current_read(target, self._read_snapshot(target))
+        else:
+            if not target.parent.exists():
+                raise WorkspaceError("parent_not_found", f"父目录不存在: {path}")
+            if not target.parent.is_dir():
+                raise WorkspaceError("not_a_directory", f"父路径不是目录: {path}")
+
+        data = content.encode("utf-8")
+        if len(data) > self._max_file_bytes:
+            raise WorkspaceError(
+                "file_too_large", f"写入内容超过 {self._max_file_bytes} 字节"
+            )
+        self._atomic_write(target, data)
+        self._read_digests.pop(target, None)
+        return FileWriteResult(
+            path=self._relative(target),
+            operation="overwritten" if existed else "created",
+            bytes_written=len(data),
+        )
+
+    def edit_file(
+        self,
+        path: str,
+        old_text: str,
+        new_text: str,
+    ) -> FileEditResult:
+        if not old_text:
+            raise WorkspaceError("invalid_edit", "old_text 不能为空")
+        if old_text == new_text:
+            raise WorkspaceError("invalid_edit", "old_text 与 new_text 不能相同")
+
+        target = self.resolve(path)
+        self._assert_mutable_path(target)
+        snapshot = self._read_snapshot(target)
+        self._assert_current_read(target, snapshot)
+
+        first = snapshot.text.find(old_text)
+        if first < 0:
+            raise WorkspaceError("match_not_found", f"找不到精确 old_text: {path}")
+        if snapshot.text.find(old_text, first + 1) >= 0:
+            raise WorkspaceError(
+                "match_not_unique", f"old_text 匹配不唯一，请增加上下文: {path}"
+            )
+
+        updated = (
+            snapshot.text[:first] + new_text + snapshot.text[first + len(old_text) :]
+        )
+        encoded = updated.encode("utf-8")
+        data = codecs.BOM_UTF8 + encoded if snapshot.had_bom else encoded
+        if len(data) > self._max_file_bytes:
+            raise WorkspaceError(
+                "file_too_large", f"编辑结果超过 {self._max_file_bytes} 字节"
+            )
+
+        self._atomic_write(target, data)
+        self._read_digests.pop(target, None)
+        return FileEditResult(
+            path=self._relative(target), replacements=1, bytes_written=len(data)
         )
 
     def search_text(
@@ -188,6 +300,66 @@ class Workspace:
             truncated=truncated or content_truncated,
         )
 
+    def _assert_mutable_path(self, path: Path) -> None:
+        relative = path.relative_to(self._root)
+        for part in relative.parts:
+            if part.casefold() == ".git":
+                raise WorkspaceError(
+                    "protected_path", f"禁止修改 Git 控制路径: {relative}"
+                )
+        name = relative.name.casefold()
+        private_names = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+        private_suffixes = {".pem", ".key", ".p12", ".pfx"}
+        is_env = name == ".env" or (name.startswith(".env.") and name != ".env.example")
+        if name in private_names or is_env or Path(name).suffix in private_suffixes:
+            raise WorkspaceError("protected_path", f"禁止修改敏感文件: {relative}")
+
+    def _assert_current_read(self, path: Path, snapshot: _FileSnapshot) -> None:
+        expected = self._read_digests.get(path)
+        if expected is None:
+            raise WorkspaceError(
+                "read_required", f"修改前必须完整读取文件: {self._relative(path)}"
+            )
+        if snapshot.digest != expected:
+            raise WorkspaceError(
+                "file_changed",
+                f"文件在读取后已变化，请重新读取: {self._relative(path)}",
+            )
+
+    def _atomic_write(self, target: Path, data: bytes) -> None:
+        temporary: Path | None = None
+        failure: OSError | None = None
+        try:
+            descriptor, temporary_name = tempfile.mkstemp(
+                dir=target.parent,
+                prefix=f".{target.name}.",
+                suffix=".tmp",
+            )
+            temporary = Path(temporary_name)
+            with os.fdopen(descriptor, "wb") as file:
+                file.write(data)
+                file.flush()
+                os.fsync(file.fileno())
+            if target.exists():
+                shutil.copymode(target, temporary)
+            os.replace(temporary, target)
+            temporary = None
+        except OSError as exc:
+            failure = exc
+        finally:
+            if temporary is not None:
+                try:
+                    temporary.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    if failure is None:
+                        failure = exc
+        if failure is not None:
+            raise WorkspaceError(
+                "write_failed", f"无法安全写入文件: {self._relative(target)}"
+            ) from failure
+
     def _walk_files(self, directory: Path) -> Iterable[Path]:
         children = sorted(
             directory.iterdir(), key=lambda child: (child.name.casefold(), child.name)
@@ -200,7 +372,7 @@ class Workspace:
             elif child.is_file():
                 yield child
 
-    def _read_text(self, path: Path) -> str:
+    def _read_bytes(self, path: Path) -> bytes:
         if not path.exists():
             raise WorkspaceError("not_found", f"路径不存在: {self._relative(path)}")
         if not path.is_file():
@@ -221,12 +393,25 @@ class Workspace:
                 "file_too_large",
                 f"文件超过 {self._max_file_bytes} 字节: {self._relative(path)}",
             )
+        return data
+
+    def _read_snapshot(self, path: Path) -> _FileSnapshot:
+        data = self._read_bytes(path)
         try:
-            return data.decode("utf-8-sig", errors="strict")
+            text = data.decode("utf-8-sig", errors="strict")
         except UnicodeDecodeError as exc:
             raise WorkspaceError(
                 "invalid_encoding", f"文件不是有效 UTF-8: {self._relative(path)}"
             ) from exc
+        return _FileSnapshot(
+            data=data,
+            text=text,
+            had_bom=data.startswith(codecs.BOM_UTF8),
+            digest=hashlib.sha256(data).digest(),
+        )
+
+    def _read_text(self, path: Path) -> str:
+        return self._read_snapshot(path).text
 
     def _walk_entries(self, directory: Path) -> Iterable[str]:
         children = sorted(

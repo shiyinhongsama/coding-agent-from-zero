@@ -10,17 +10,21 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 进行中（第 7 章完成）
+## 当前阶段：M1 已验收，M2 进行中（第 8 章完成）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
-第 7 章已新增 `Workspace` 与 `list_files`、`read_file`、`search_text` 三个只读工具。文件工具只接受 Workspace 相对路径，通过 `resolve()` 和 `relative_to()` 检查真实路径；列表与目录搜索跳过符号链接，读取允许解析后仍在根内的链接目标。单文件默认最多 256 KiB，`content` 默认最多 12,000 字符，列表／读取／搜索默认返回 200 项，并有相应的行数、匹配数和候选文件扫描上限。CLI 默认只注册三个只读工具，`--allow-shell` 仅额外注册既有 Shell，不再是所有运行的前置条件。Workspace 不是沙箱。
+第 7 章已新增 `Workspace` 与 `list_files`、`read_file`、`search_text` 三个只读工具。文件工具只接受 Workspace 相对路径，通过 `resolve()` 和 `relative_to()` 检查真实路径；列表与目录搜索跳过符号链接，读取允许解析后仍在根内的链接目标。单文件默认最多 256 KiB，`content` 默认最多 12,000 字符，列表／读取／搜索默认返回 200 项，并有相应的行数、匹配数和候选文件扫描上限。
 
-第 7 章独立实施计划位于 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。当前本地基线为 111 项测试通过、5 项默认跳过；其中 2 项为真实模型隔离，3 项因当前 Windows 用户缺少符号链接权限跳过。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过 2 项 live 测试，另在不传 `--allow-shell` 的情况下完成三工具默认只读 CLI 闭环，未注册 Shell、未修改文件。第 7 章提交 `aca0bee` 的 CI 运行 `46890514259` 已在 Ubuntu 和 Windows 通过；Publish book 运行 `46890514249` 构建与部署成功，线上正文、导航和两张 SVG 已核对。已安装脚本入口仍未在这台开发机验证。
+第 8 章已新增 `write_file`、`edit_file` 和独立 `--allow-write`。已有文件必须在同一 `Workspace` 实例中完整读取，修改前以原始字节 SHA-256 检测外部变化，成功修改后旧授权失效；截断读取、搜索、列表和跨实例读取不授权。编辑只接受唯一精确匹配并识别重叠匹配，保留 BOM 和未修改区域的换行；写入与编辑结果均受 256 KiB 预算约束，通过同目录临时文件、`flush()`／`fsync()` 和一次 `os.replace()` 完成。`.git`、`.env` 及变体和常见私钥文件受写入保护，`.env.example` 是明确例外。默认 CLI 仍只读，`--allow-write` 与 `--allow-shell` 互不隐含；Workspace 和敏感路径清单都不是沙箱，获授权的 Shell 可绕过文件工具规则。
 
-第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；第 6 章提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 7 章已经完成同类验证。
+第 8 章独立实施计划位于 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。当前本地基线为离线筛选 146 项通过、5 项跳过、2 项取消选择；默认全量 146 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 live 测试；另在临时工作区以真实 Agent 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读和最终字节确认修改成功，临时工作区已清理。本章 CI、Pages 和已安装脚本入口尚未验证。
 
-不要提前实现或搭建后续章节的空目录与骨架，包括第 8 章写入与精确编辑工具、扩展系统、MCP、子 Agent、权限矩阵、完整会话树、ACP、SSH 或完整目标架构。开始后续编码前，应有对应当前里程碑或章节的书面实施计划；不要用一次大型实现代替渐进交付。
+第 7 章历史记录继续保留：实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试，另完成三工具默认只读 CLI 闭环；提交 `aca0bee` 的 CI 运行 `46890514259` 和 Publish book 运行 `46890514249` 均已成功，线上正文、导航和两张 SVG 已核对。
+
+第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 8 章已经完成同类验证。
+
+不要提前实现或搭建后续章节的空目录与骨架，包括第 9 章综合 Bug 修复、测试修复工作流、`finish`、Git diff，以及后续统一权限矩阵、扩展系统、MCP、子 Agent、完整会话树、ACP、SSH 或完整目标架构。开始后续编码前，应有对应当前里程碑或章节的书面实施计划；不要用一次大型实现代替渐进交付。
 
 ## 核心原则
 

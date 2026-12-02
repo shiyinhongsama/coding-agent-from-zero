@@ -9,9 +9,9 @@ from coding_agent.tools import ToolContext, ToolRegistry
 from coding_agent.workspace import Workspace
 
 
-def registry_for(root: Path) -> ToolRegistry:
+def registry_for(root: Path, *, allow_write: bool = False) -> ToolRegistry:
     registry = ToolRegistry()
-    register_file_tools(registry, Workspace(root))
+    register_file_tools(registry, Workspace(root), allow_write=allow_write)
     return registry
 
 
@@ -103,3 +103,118 @@ def test_programming_errors_are_not_converted_to_tool_feedback(tmp_path: Path) -
     register_file_tools(registry, BrokenWorkspace())  # type: ignore[arg-type]
     with pytest.raises(RuntimeError, match="programming bug"):
         dispatch(registry, "list_files", "{}")
+
+
+def test_write_tools_are_opt_in_with_strict_schemas(tmp_path: Path) -> None:
+    assert [item.name for item in registry_for(tmp_path).definitions] == [
+        "list_files",
+        "read_file",
+        "search_text",
+    ]
+    definitions = registry_for(tmp_path, allow_write=True).definitions
+    assert [item.name for item in definitions] == [
+        "list_files",
+        "read_file",
+        "search_text",
+        "write_file",
+        "edit_file",
+    ]
+    write = definitions[3].parameters
+    edit = definitions[4].parameters
+    assert write["required"] == ["path", "content"]
+    assert write["properties"]["overwrite"]["default"] is False
+    assert write["additionalProperties"] is False
+    assert edit["required"] == ["path", "old_text", "new_text"]
+    assert edit["properties"]["old_text"]["minLength"] == 1
+    assert edit["additionalProperties"] is False
+
+
+def test_write_and_edit_return_structured_json(tmp_path: Path) -> None:
+    registry = registry_for(tmp_path, allow_write=True)
+    created = dispatch(
+        registry,
+        "write_file",
+        json.dumps({"path": "a.txt", "content": "alpha beta"}),
+    )
+    read = dispatch(registry, "read_file", '{"path":"a.txt"}')
+    edited = dispatch(
+        registry,
+        "edit_file",
+        json.dumps({"path": "a.txt", "old_text": "alpha", "new_text": "A"}),
+    )
+
+    assert created.is_error is False
+    assert json.loads(created.content) == {
+        "type": "file_written",
+        "path": "a.txt",
+        "operation": "created",
+        "bytes_written": 10,
+    }
+    assert read.is_error is False
+    assert json.loads(edited.content) == {
+        "type": "file_edited",
+        "path": "a.txt",
+        "replacements": 1,
+        "bytes_written": 6,
+    }
+    assert (tmp_path / "a.txt").read_bytes() == b"A beta"
+
+
+def test_failed_mutations_are_json_and_preserve_bytes(tmp_path: Path) -> None:
+    target = tmp_path / "a.txt"
+    target.write_bytes(b"alpha alpha")
+    registry = registry_for(tmp_path, allow_write=True)
+
+    unread = dispatch(
+        registry,
+        "write_file",
+        '{"path":"a.txt","content":"new","overwrite":true}',
+    )
+    assert unread.is_error is True
+    assert json.loads(unread.content)["error"]["type"] == "read_required"
+    assert target.read_bytes() == b"alpha alpha"
+
+    dispatch(registry, "read_file", '{"path":"a.txt"}')
+    ambiguous = dispatch(
+        registry,
+        "edit_file",
+        '{"path":"a.txt","old_text":"alpha","new_text":"x"}',
+    )
+    assert ambiguous.is_error is True
+    assert json.loads(ambiguous.content)["error"]["type"] == "match_not_unique"
+    assert target.read_bytes() == b"alpha alpha"
+
+
+def test_invalid_write_schema_never_reaches_workspace(tmp_path: Path) -> None:
+    registry = ToolRegistry()
+
+    class NoCallsWorkspace:
+        def write_file(self, *args: object, **kwargs: object) -> None:
+            raise AssertionError("非法参数不应进入 Workspace")
+
+        def edit_file(self, *args: object, **kwargs: object) -> None:
+            raise AssertionError("非法参数不应进入 Workspace")
+
+    register_file_tools(registry, NoCallsWorkspace(), allow_write=True)  # type: ignore[arg-type]
+    extra = dispatch(registry, "write_file", '{"path":"a","content":"x","force":true}')
+    empty = dispatch(registry, "edit_file", '{"path":"a","old_text":"","new_text":"x"}')
+
+    assert json.loads(extra.content)["error"]["type"] == "invalid_arguments"
+    assert json.loads(empty.content)["error"]["type"] == "invalid_arguments"
+
+
+def test_mutation_programming_errors_are_not_tool_feedback(tmp_path: Path) -> None:
+    registry = ToolRegistry()
+
+    class BrokenWorkspace:
+        def write_file(self, *args: object, **kwargs: object) -> None:
+            raise RuntimeError("write bug")
+
+        def edit_file(self, *args: object, **kwargs: object) -> None:
+            raise RuntimeError("edit bug")
+
+    register_file_tools(registry, BrokenWorkspace(), allow_write=True)  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError, match="write bug"):
+        dispatch(registry, "write_file", '{"path":"a","content":"x"}')
+    with pytest.raises(RuntimeError, match="edit bug"):
+        dispatch(registry, "edit_file", '{"path":"a","old_text":"a","new_text":"b"}')

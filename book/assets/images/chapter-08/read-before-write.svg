@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">完整读取建立当前字节版本的修改授权</title>
+  <desc id="desc">完整 read_file 读取原始字节并计算 SHA-256，在 Workspace 实例内按真实路径记录授权。截断读取不授权，外部修改导致摘要不同并拒绝写入，成功修改后旧授权失效。</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .box { fill: #ffffff; stroke: #64748b; stroke-width: 2; }
+      .core { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; }
+      .allow { fill: #ecfdf5; stroke: #047857; stroke-width: 2; }
+      .deny { fill: #fff7ed; stroke: #c2410c; stroke-width: 2; }
+      .arrow { fill: none; stroke: #475569; stroke-width: 2.5; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+      .title { font: 700 30px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .head { font: 700 20px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .text { font: 17px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #1e293b; }
+      .small { font: 15px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #475569; }
+      .code { font: 16px 'Cascadia Code', Consolas, monospace; fill: #1e3a8a; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="1200" height="720"/>
+  <text class="title" x="60" y="58">读后写入：授权绑定当前字节版本，而不是路径名称</text>
+  <text class="small" x="60" y="88">同一 Workspace 实例 + 解析后的真实路径 + 原始字节摘要，三者共同构成修改依据</text>
+
+  <rect class="box" x="55" y="135" width="270" height="155" rx="14"/>
+  <text class="head" x="85" y="175">① 完整 read_file</text>
+  <text class="code" x="85" y="214">start_line = 1</text>
+  <text class="code" x="85" y="246">truncated = false</text>
+  <text class="small" x="85" y="273">模型获得未截断的全文页面</text>
+
+  <rect class="core" x="465" y="135" width="270" height="155" rx="14"/>
+  <text class="head" x="495" y="175">② 原始字节 SHA-256</text>
+  <text class="code" x="495" y="216">sha256(snapshot.data)</text>
+  <text class="text" x="495" y="250">读取时保存 digest</text>
+  <text class="small" x="495" y="276">不依赖 mtime 或文件大小</text>
+
+  <rect class="allow" x="875" y="125" width="275" height="175" rx="14"/>
+  <text class="head" x="905" y="165">③ 允许｜实例内授权</text>
+  <text class="code" x="905" y="207">_read_digests[path]</text>
+  <text class="text" x="905" y="241">键：真实路径</text>
+  <text class="text" x="905" y="270">值：读取版本摘要</text>
+
+  <path class="arrow" d="M325 212 H465"/>
+  <path class="arrow" d="M735 212 H875"/>
+
+  <rect class="deny" x="55" y="395" width="320" height="155" rx="14"/>
+  <text class="head" x="85" y="435">拒绝｜没有完整读取</text>
+  <text class="text" x="85" y="474">截断、从中间开始、搜索或列表</text>
+  <text class="text" x="85" y="507">另一个 Workspace 实例的读取</text>
+  <text class="small" x="85" y="535">结果：read_required，目标不变</text>
+  <path class="arrow dash" d="M190 290 V350 H215 V395"/>
+
+  <rect class="deny" x="440" y="395" width="320" height="155" rx="14"/>
+  <text class="head" x="470" y="435">拒绝｜外部修改后的旧授权</text>
+  <text class="code" x="470" y="475">current != expected</text>
+  <text class="text" x="470" y="508">结果：file_changed</text>
+  <text class="small" x="470" y="535">保留外部当前内容；重新读取再决策</text>
+  <path class="arrow dash" d="M1010 300 V345 H600 V395"/>
+
+  <rect class="box" x="825" y="395" width="325" height="155" rx="14"/>
+  <text class="head" x="855" y="435">成功修改｜旧授权立即失效</text>
+  <text class="code" x="855" y="475">_read_digests.pop(path)</text>
+  <text class="text" x="855" y="508">再次修改前必须重新完整读取</text>
+  <text class="small" x="855" y="535">不能沿用成功前的旧快照</text>
+  <path class="arrow" d="M1010 300 V395"/>
+
+  <rect class="core" x="55" y="605" width="1095" height="72" rx="12"/>
+  <text class="text" x="85" y="637">图例：实线＝建立或消费授权　｜　虚线＝拒绝路径　｜　“允许／拒绝”文字与边框共同表达状态</text>
+  <text class="small" x="85" y="663">摘要检查能发现读后变化，但不是跨进程锁；检查与替换之间仍可能存在竞态。</text>
+</svg>
