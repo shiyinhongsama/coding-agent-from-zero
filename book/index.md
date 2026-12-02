@@ -21,13 +21,20 @@
 
 每章都包含学习目标、故障演示、原理、实现、测试、对照实验、练习、源码阅读和检查点。建议先运行本章代码，再修改参数完成实验，不要只复制最终答案。
 
+查看[全书路线](roadmap.md)，了解七个部分、35 章正文、附录和里程碑之间的关系。
+
 ## 当前章节
+
+### 第一部分：最小闭环（M1）
 
 - [第 1 章：开发环境与第一次模型调用](foundations/01-first-model-call.md)
 - [第 2 章：让模型采取行动](foundations/02-actions-and-observations.md)
 - [第 3 章：最小 Agent 闭环与运行限制](foundations/03-agent-loop-and-limits.md)
 - [第 4 章：命令行入口与本机执行边界](foundations/04-cli-and-execution-boundary.md)
 - [第 5 章：测试隔离、跨平台 CI 与 M1 验收](foundations/05-test-isolation-and-m1-acceptance.md)
+
+### 第二部分：可靠修改代码（M2）
+
 - [第 6 章：从文本动作到原生 Tool Calling](foundations/06-native-tool-calling.md)
 - [第 7 章：Workspace 与仓库阅读工具](foundations/07-workspace-and-read-tools.md)
 - [第 8 章：安全写入与精确编辑](foundations/08-safe-write-and-edit.md)
