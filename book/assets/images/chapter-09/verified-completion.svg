@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">命令日志与 Git diff 共同守住最终回答</title>
+  <desc id="desc">Shell 执行结果同时形成 Agent 观察和命令日志。FinishTool 读取最近记录与 GitDiffProvider，所有条件满足后才产生 final_answer。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#31546d"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f9fc; }
+      .box { fill: #ffffff; stroke: #7f9fb3; stroke-width: 2; rx: 16; }
+      .data { fill: #eef6fb; stroke: #5d8ca8; }
+      .gate { fill: #fff7e8; stroke: #c49345; }
+      .final { fill: #edf8f1; stroke: #52956b; }
+      .title { font: 700 30px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #193246; }
+      .label { font: 700 22px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #193246; }
+      .small { font: 17px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #425e70; }
+      .flow { fill: none; stroke: #31546d; stroke-width: 3; marker-end: url(#arrow); }
+      .reject { fill: none; stroke: #c16a55; stroke-width: 2.5; stroke-dasharray: 8 7; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="700"/>
+  <text class="title" x="600" y="52" text-anchor="middle">最终回答的两个事实来源</text>
+
+  <rect class="box" x="65" y="115" width="250" height="110"/>
+  <text class="label" x="190" y="158" text-anchor="middle">ShellExecutor</text>
+  <text class="small" x="190" y="192" text-anchor="middle">真实 CommandResult</text>
+
+  <rect class="box data" x="65" y="310" width="250" height="110"/>
+  <text class="label" x="190" y="353" text-anchor="middle">CommandJournal</text>
+  <text class="small" x="190" y="387" text-anchor="middle">原始命令＋最近结果</text>
+
+  <rect class="box data" x="65" y="505" width="250" height="110"/>
+  <text class="label" x="190" y="548" text-anchor="middle">Agent Observation</text>
+  <text class="small" x="190" y="582" text-anchor="middle">线性 tool 消息历史</text>
+
+  <path class="flow" d="M190 225 V302"/>
+  <path class="flow" d="M260 225 H335 V560 H323"/>
+
+  <rect class="box gate" x="450" y="255" width="300" height="220"/>
+  <text class="label" x="600" y="300" text-anchor="middle">FinishTool</text>
+  <text class="small" x="600" y="337" text-anchor="middle">① 命令存在精确记录</text>
+  <text class="small" x="600" y="371" text-anchor="middle">② 最近成功且未超时</text>
+  <text class="small" x="600" y="405" text-anchor="middle">③ diff 收集成功且非空</text>
+  <text class="small" x="600" y="439" text-anchor="middle">④ 报告包含截断元数据</text>
+
+  <path class="flow" d="M315 365 H442"/>
+  <text class="small" x="382" y="345" text-anchor="middle">latest(command)</text>
+
+  <rect class="box data" x="885" y="115" width="250" height="110"/>
+  <text class="label" x="1010" y="158" text-anchor="middle">GitDiffProvider</text>
+  <text class="small" x="1010" y="192" text-anchor="middle">固定 argv＋shell=False</text>
+  <path class="flow" d="M1010 225 V280 H758"/>
+  <text class="small" x="914" y="263" text-anchor="middle">真实 tracked diff</text>
+
+  <rect class="box final" x="855" y="505" width="310" height="110"/>
+  <text class="label" x="1010" y="548" text-anchor="middle">final_answer</text>
+  <text class="small" x="1010" y="582" text-anchor="middle">摘要＋验证＋真实 diff</text>
+  <path class="flow" d="M750 390 H810 V560 H847"/>
+
+  <rect class="box" x="430" y="545" width="310" height="70"/>
+  <text class="small" x="585" y="575" text-anchor="middle">无证据／失败／空 diff</text>
+  <text class="small" x="585" y="603" text-anchor="middle">结构化错误，Agent 继续</text>
+  <path class="reject" d="M600 475 V537"/>
+
+  <text class="small" x="600" y="664" text-anchor="middle">模型提供摘要与验证命令；程序提供执行结果和 Git diff</text>
+</svg>

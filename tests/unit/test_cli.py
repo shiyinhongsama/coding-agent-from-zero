@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 
 import pytest
@@ -6,8 +7,10 @@ import pytest
 from coding_agent import cli
 from coding_agent.agent import AgentResult
 from coding_agent.errors import StepLimitExceeded
-from coding_agent.executor import ShellExecutor
-from coding_agent.messages import ModelRequest, ModelResponse
+from coding_agent.executor import CommandResult, ShellExecutor
+from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
+from coding_agent.review import GitDiffResult
+from coding_agent.tools import ToolContext
 from coding_agent.workspace import Workspace
 
 
@@ -71,6 +74,7 @@ def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> 
         "read_file",
         "search_text",
         "shell",
+        "finish",
     ]
 
 
@@ -78,7 +82,11 @@ def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> 
     ("allow_write", "allow_shell", "expected"),
     [
         (False, False, ["list_files", "read_file", "search_text"]),
-        (False, True, ["list_files", "read_file", "search_text", "shell"]),
+        (
+            False,
+            True,
+            ["list_files", "read_file", "search_text", "shell", "finish"],
+        ),
         (
             True,
             False,
@@ -94,6 +102,7 @@ def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> 
                 "write_file",
                 "edit_file",
                 "shell",
+                "finish",
             ],
         ),
     ],
@@ -108,6 +117,91 @@ def test_write_and_shell_have_independent_opt_ins(
         tool_names(tmp_path, allow_write=allow_write, allow_shell=allow_shell)
         == expected
     )
+
+
+def dispatch_tool(
+    registry: object,
+    name: str,
+    arguments: dict[str, object],
+) -> object:
+    return registry.dispatch(
+        ToolCall(id=f"{name}-call", name=name, arguments=json.dumps(arguments)),
+        context=ToolContext(timeout=5.0),
+    )
+
+
+def test_cli_records_failed_shell_result_for_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executor = ShellExecutor(workspace=tmp_path)
+    monkeypatch.setattr(
+        executor,
+        "execute",
+        lambda command, timeout: CommandResult(
+            exit_code=1, stdout="", stderr="failed", timed_out=False
+        ),
+    )
+    registry = cli.build_tools(
+        executor=executor,
+        workspace=Workspace(tmp_path),
+        allow_shell=True,
+        allow_write=False,
+    )
+
+    shell_result = dispatch_tool(registry, "shell", {"command": "pytest -q"})
+    finish_result = dispatch_tool(
+        registry,
+        "finish",
+        {"summary": "修复", "verification_command": "pytest -q"},
+    )
+
+    assert shell_result.is_error is True
+    assert json.loads(finish_result.content)["error"]["type"] == "verification_failed"
+
+
+def test_cli_records_successful_shell_result_and_finishes_with_real_diff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executor = ShellExecutor(workspace=tmp_path)
+    monkeypatch.setattr(
+        executor,
+        "execute",
+        lambda command, timeout: CommandResult(
+            exit_code=0, stdout="passed", stderr="", timed_out=False
+        ),
+    )
+
+    class StubDiffProvider:
+        def collect(self) -> GitDiffResult:
+            return GitDiffResult(
+                content="+    return a / b\n", truncated=False, total_chars=18
+            )
+
+    monkeypatch.setattr(
+        cli, "GitDiffProvider", lambda workspace: StubDiffProvider(), raising=False
+    )
+    registry = cli.build_tools(
+        executor=executor,
+        workspace=Workspace(tmp_path),
+        allow_shell=True,
+        allow_write=False,
+    )
+
+    missing = dispatch_tool(
+        registry,
+        "finish",
+        {"summary": "修复", "verification_command": "pytest -q"},
+    )
+    dispatch_tool(registry, "shell", {"command": "pytest -q"})
+    finished = dispatch_tool(
+        registry,
+        "finish",
+        {"summary": "修复", "verification_command": "pytest -q"},
+    )
+
+    assert json.loads(missing.content)["error"]["type"] == "verification_required"
+    assert finished.final_answer == finished.content
+    assert json.loads(finished.content)["verification"]["exit_code"] == 0
 
 
 def test_missing_api_key_is_configuration_error(
@@ -266,6 +360,7 @@ def test_cli_passes_budget_overrides_and_current_workspace(
         "write_file",
         "edit_file",
         "shell",
+        "finish",
     ]
-    schema = created[0].tools.definitions[-1].parameters
+    schema = created[0].tools.definitions[-2].parameters
     assert schema["required"] == ["command"]

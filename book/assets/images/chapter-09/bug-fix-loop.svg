@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">从失败复现到可信完成的 Bug 修复闭环</title>
+  <desc id="desc">读取代码和测试，运行测试失败，精确编辑，同命令重跑，检查命令证据与 Git diff，最后由 finish 返回报告。错误反馈回到 Agent 继续处理。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#31546d"/>
+    </marker>
+    <style>
+      .bg { fill: #f6f9fc; }
+      .box { fill: #ffffff; stroke: #7f9fb3; stroke-width: 2; rx: 16; }
+      .fail { fill: #fff1ee; stroke: #d77963; }
+      .success { fill: #edf8f1; stroke: #52956b; }
+      .final { fill: #eef0ff; stroke: #6c72b8; }
+      .title { font: 700 30px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #193246; }
+      .label { font: 700 22px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #193246; }
+      .small { font: 17px 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; fill: #425e70; }
+      .flow { fill: none; stroke: #31546d; stroke-width: 3; marker-end: url(#arrow); }
+      .recovery { fill: none; stroke: #c16a55; stroke-width: 2.5; stroke-dasharray: 8 7; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="720"/>
+  <text class="title" x="600" y="52" text-anchor="middle">Bug 修复不是一次替换，而是一条有证据的闭环</text>
+
+  <rect class="box" x="55" y="110" width="220" height="105"/>
+  <text class="label" x="165" y="150" text-anchor="middle">1. 完整读取</text>
+  <text class="small" x="165" y="183" text-anchor="middle">源代码与失败测试</text>
+
+  <rect class="box fail" x="345" y="110" width="220" height="105"/>
+  <text class="label" x="455" y="150" text-anchor="middle">2. 复现失败</text>
+  <text class="small" x="455" y="183" text-anchor="middle">exit_code ≠ 0</text>
+
+  <rect class="box" x="635" y="110" width="220" height="105"/>
+  <text class="label" x="745" y="150" text-anchor="middle">3. 精确编辑</text>
+  <text class="small" x="745" y="183" text-anchor="middle">唯一匹配＋原子替换</text>
+
+  <rect class="box success" x="925" y="110" width="220" height="105"/>
+  <text class="label" x="1035" y="150" text-anchor="middle">4. 同命令重跑</text>
+  <text class="small" x="1035" y="183" text-anchor="middle">exit_code = 0</text>
+
+  <path class="flow" d="M275 162 H337"/>
+  <path class="flow" d="M565 162 H627"/>
+  <path class="flow" d="M855 162 H917"/>
+
+  <rect class="box" x="245" y="330" width="300" height="120"/>
+  <text class="label" x="395" y="373" text-anchor="middle">5. 核验最近命令记录</text>
+  <text class="small" x="395" y="407" text-anchor="middle">同一原始命令字符串</text>
+  <text class="small" x="395" y="433" text-anchor="middle">成功且 timed_out = false</text>
+
+  <rect class="box" x="655" y="330" width="300" height="120"/>
+  <text class="label" x="805" y="373" text-anchor="middle">6. 程序收集 Git diff</text>
+  <text class="small" x="805" y="407" text-anchor="middle">固定 argv＋超时＋预算</text>
+  <text class="small" x="805" y="433" text-anchor="middle">拒绝空 diff</text>
+
+  <path class="flow" d="M1035 215 V280 H395 V322"/>
+  <path class="flow" d="M545 390 H647"/>
+
+  <rect class="box final" x="435" y="545" width="330" height="110"/>
+  <text class="label" x="600" y="587" text-anchor="middle">7. finish 返回最终报告</text>
+  <text class="small" x="600" y="622" text-anchor="middle">摘要＋验证结果＋真实 diff</text>
+  <path class="flow" d="M805 450 V500 H600 V537"/>
+
+  <path class="recovery" d="M745 215 V275 H115 V222"/>
+  <text class="small" x="405" y="263" text-anchor="middle" fill="#a44f3d">编辑或验证失败：结构化反馈给 Agent，修正后继续</text>
+  <text class="small" x="600" y="690" text-anchor="middle">终止后不再多调用一次模型；最终回答与工具观察使用同一份报告</text>
+</svg>

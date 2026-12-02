@@ -10,7 +10,7 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 进行中（第 8 章完成）
+## 当前阶段：M1 已验收，M2 核心离线综合场景已验收（第 9 章本地完成）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
@@ -18,13 +18,17 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 8 章已新增 `write_file`、`edit_file` 和独立 `--allow-write`。已有文件必须在同一 `Workspace` 实例中完整读取，修改前以原始字节 SHA-256 检测外部变化，成功修改后旧授权失效；截断读取、搜索、列表和跨实例读取不授权。编辑只接受唯一精确匹配并识别重叠匹配，保留 BOM 和未修改区域的换行；写入与编辑结果均受 256 KiB 预算约束，通过同目录临时文件、`flush()`／`fsync()` 和一次 `os.replace()` 完成。`.git`、`.env` 及变体和常见私钥文件受写入保护，`.env.example` 是明确例外。默认 CLI 仍只读，`--allow-write` 与 `--allow-shell` 互不隐含；Workspace 和敏感路径清单都不是沙箱，获授权的 Shell 可绕过文件工具规则。
 
-第 8 章独立实施计划位于 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。当前本地基线为离线筛选 146 项通过、5 项跳过、2 项取消选择；默认全量 146 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 live 测试；另在临时工作区以真实 Agent 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读和最终字节确认修改成功，临时工作区已清理。本章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。已安装脚本入口未在这台开发机验证，但 CI 已在两个操作系统验证 console 与 module 入口。
+第 9 章已新增通用 `ToolResult.final_answer`、`CommandJournal`、`GitDiffProvider` 和 `FinishTool`。Agent 不特判 `finish` 工具名；单个终止工具先追加 tool 消息再直接返回，不多调模型，多工具响应中的终止结果转为可恢复 `invalid_finish`。Shell handler 记录原始命令与真实 `CommandResult`；finish 只接受同一原始命令最近一次成功且未超时的证据，不自行重跑测试。Git diff 使用固定 argv、真实 Workspace cwd、超时和字符预算，范围是工作树相对索引的 tracked 文件差异，可能包含用户已有修改且不包含 untracked 文件，不得称为 Agent 专属变更或检查点。只有 `allow_shell=True` 才注册 finish，写与 Shell 授权继续独立。
+
+第 9 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-09-bug-fix-workflow.md`。Fake Model 已在临时 Python Git 仓库中驱动真实 Workspace 编辑、ShellExecutor、pytest 和 Git 完成“读取源码与测试 → 失败测试 → 精确编辑 → 同命令成功测试 → finish”六步闭环；另有模糊编辑恢复和无命令证据拒绝完成场景。当前本地基线为离线筛选 185 项通过、5 项跳过、2 项取消选择；默认全量 185 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过，模块入口帮助已验证；`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口仍被本机既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。本章真实模型、CI、Publish book 和线上 Pages 尚未验证。
+
+第 8 章历史记录继续保留：实施计划为 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试；另在临时工作区以真实 Agent 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读和最终字节确认修改成功，临时工作区已清理。该章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页、正文和两张 SVG 均已核对。
 
 第 7 章历史记录继续保留：实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试，另完成三工具默认只读 CLI 闭环；提交 `aca0bee` 的 CI 运行 `46890514259` 和 Publish book 运行 `46890514249` 均已成功，线上正文、导航和两张 SVG 已核对。
 
-第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 8 章已经完成同类验证。
+第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 9 章已经完成同类验证。
 
-不要提前实现或搭建后续章节的空目录与骨架，包括第 9 章综合 Bug 修复、测试修复工作流、`finish`、Git diff，以及后续统一权限矩阵、扩展系统、MCP、子 Agent、完整会话树、ACP、SSH 或完整目标架构。开始后续编码前，应有对应当前里程碑或章节的书面实施计划；不要用一次大型实现代替渐进交付。
+下一阶段只进入第 10 章“异步化、取消与进程清理”，开始前必须有对应书面实施计划。不要提前实现或搭建后续章节的空目录与骨架，包括事件协议、持久会话、会话树、统一权限矩阵、Executor 抽象、Docker 隔离、崩溃恢复、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
 
 ## 核心原则
 

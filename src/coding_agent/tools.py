@@ -20,10 +20,15 @@ class ToolDefinition:
 class ToolResult:
     content: str
     is_error: bool = False
+    final_answer: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.content, str):
             raise TypeError("工具结果 content 必须是字符串")
+        if self.final_answer is not None and not self.final_answer.strip():
+            raise ValueError("final_answer 不能为空")
+        if self.is_error and self.final_answer is not None:
+            raise ValueError("错误工具结果不能同时结束 Agent")
 
 
 @dataclass(frozen=True, slots=True)

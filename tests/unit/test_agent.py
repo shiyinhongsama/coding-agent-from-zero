@@ -501,3 +501,82 @@ def test_agent_ambiguous_edit_is_feedback_without_side_effects(
     assert observations[1]["error"]["type"] == "match_not_unique"
     assert target.read_bytes() == b"alpha beta alpha"
     assert result.answer == "匹配不唯一；需要提供更多上下文。"
+
+
+def terminal_definition() -> ToolDefinition:
+    return ToolDefinition(
+        name="finish",
+        description="Finish a verified task",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    )
+
+
+def test_terminal_tool_appends_observation_and_stops_without_extra_call() -> None:
+    registry = ToolRegistry()
+    registry.register(
+        terminal_definition(),
+        lambda arguments, context: ToolResult(
+            content='{"status":"done"}',
+            final_answer="修复完成",
+        ),
+    )
+    model = FakeModel(
+        [tool_response(ToolCall(id="finish-call", name="finish", arguments="{}"))]
+    )
+
+    result = Agent(
+        model=model,
+        tools=registry,
+        environment="test",
+        config=config(),
+    ).run("修复 Bug")
+
+    assert result.answer == "修复完成"
+    assert result.steps == 1
+    assert len(model.requests) == 1
+    assert result.messages[-1].role == "tool"
+    assert result.messages[-1].tool_call_id == "finish-call"
+    assert result.messages[-1].content == '{"status":"done"}'
+
+
+def test_terminal_tool_must_be_the_only_call_in_model_response() -> None:
+    executor = StubExecutor([success("ok")])
+    registry = registry_for(executor)
+    registry.register(
+        terminal_definition(),
+        lambda arguments, context: ToolResult(
+            content='{"status":"done"}',
+            final_answer="不应提前结束",
+        ),
+    )
+    model = FakeModel(
+        [
+            tool_response(
+                shell_call("pwd", "shell-call"),
+                ToolCall(id="finish-call", name="finish", arguments="{}"),
+            ),
+            response("已修正"),
+        ]
+    )
+    result = Agent(
+        model=model,
+        tools=registry,
+        environment="test",
+        config=config(),
+    ).run("执行任务并完成")
+
+    assert executor.commands == ["pwd"]
+    assert result.answer == "已修正"
+    assert len(model.requests) == 2
+    finish_messages = [
+        message
+        for message in result.messages
+        if message.role == "tool" and message.tool_call_id == "finish-call"
+    ]
+    assert len(finish_messages) == 1
+    error = json.loads(finish_messages[0].content)["error"]
+    assert error["type"] == "invalid_finish"

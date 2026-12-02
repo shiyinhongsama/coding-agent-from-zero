@@ -7,10 +7,12 @@ from pathlib import Path
 import httpx
 
 from coding_agent.agent import Agent, AgentConfig
+from coding_agent.completion import CommandJournal, FinishTool
 from coding_agent.errors import AgentError, ConfigurationError
 from coding_agent.executor import ShellExecutor, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.review import GitDiffProvider
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 
@@ -40,11 +42,12 @@ def build_tools(
     register_file_tools(registry, workspace, allow_write=allow_write)
 
     if allow_shell:
+        journal = CommandJournal()
 
         def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
-            result = executor.execute(
-                str(arguments["command"]), timeout=context.timeout
-            )
+            command = str(arguments["command"])
+            result = executor.execute(command, timeout=context.timeout)
+            journal.record(command, result)
             return ToolResult(
                 content=format_observation(result),
                 is_error=result.timed_out or result.exit_code != 0,
@@ -72,6 +75,11 @@ def build_tools(
             ),
             shell,
         )
+        finish = FinishTool(
+            journal=journal,
+            diff_provider=GitDiffProvider(workspace),
+        )
+        registry.register(finish.definition, finish)
     return registry
 
 

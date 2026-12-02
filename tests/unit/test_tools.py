@@ -102,3 +102,13 @@ def test_error_content_is_json_for_consistent_tool_feedback() -> None:
     payload = json.loads(result.content)
     assert payload["error"]["type"] == "invalid_arguments"
     assert "command" in payload["error"]["message"]
+
+
+def test_terminal_result_must_be_non_empty_and_successful() -> None:
+    assert ToolResult(content="done", final_answer="完成").final_answer == "完成"
+
+    with pytest.raises(ValueError, match="final_answer"):
+        ToolResult(content="bad", final_answer="  ")
+
+    with pytest.raises(ValueError, match="错误"):
+        ToolResult(content="bad", is_error=True, final_answer="不能终止")

@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ from coding_agent.errors import (
 )
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import Model
-from coding_agent.tools import ToolContext, ToolRegistry
+from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 
 _SYSTEM_PROMPT = """你是一个最小编码 Agent。通过已注册工具完成需要本机操作的任务。
 任务完成时，直接给出最终文本；不要编造工具结果。
@@ -132,6 +133,35 @@ class Agent:
                         timeout=min(self._config.command_timeout, remaining)
                     ),
                 )
+                if result.final_answer is not None:
+                    if len(response.tool_calls) == 1:
+                        messages.append(
+                            Message(
+                                role="tool",
+                                content=result.content,
+                                tool_call_id=call.id,
+                            )
+                        )
+                        return AgentResult(
+                            answer=result.final_answer,
+                            steps=steps,
+                            messages=tuple(messages),
+                        )
+                    result = ToolResult(
+                        content=json.dumps(
+                            {
+                                "error": {
+                                    "type": "invalid_finish",
+                                    "message": (
+                                        "完成工具必须独占一次模型响应；"
+                                        "请先处理其他工具结果，再单独调用完成工具。"
+                                    ),
+                                }
+                            },
+                            ensure_ascii=False,
+                        ),
+                        is_error=True,
+                    )
                 messages.append(
                     Message(
                         role="tool",

@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–8 章已完成；M1 已验收，M2 进行中；第 8 章真实模型、CI、Pages 与线上内容已验证
+- 状态：第 1–9 章已完成本地实现与正文；M1 已验收，M2 核心离线综合场景已验收；第 9 章真实模型、CI、Pages 与线上内容尚未验证
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -83,7 +83,9 @@
 | 第 8 章 | 安全写入与精确编辑 | `write_file`、`edit_file`、读取后覆盖、唯一匹配、失败不部分写入、敏感路径保护 | 精确编辑失败不会破坏文件；模糊匹配和未授权覆盖被拒绝；成功与失败均有结构化结果 |
 | 第 9 章 | 复现失败测试：完成第一次 Bug 修复 | 阅读、编辑、测试反馈、`finish`、Git diff、临时仓库综合场景 | Fake Model 驱动 Agent 复现并修复失败测试；最终输出包含验证结果和变更摘要；编辑失败无残留破坏 |
 
-**当前进度（2026-12-02）**：第 8 章已完成本地实现、书籍正文与两张原创 SVG。`Workspace` 在既有读取边界上增加完整读取摘要、写前变化检测、敏感路径保护、严格唯一匹配和同目录原子替换；`write_file`、`edit_file` 使用结构化 JSON 结果，CLI 通过独立 `--allow-write` 显式注册，`--allow-shell` 不隐含写授权。Fake Model 已证明读取 → 编辑 → 重读确认，以及未读覆盖和多匹配编辑的零副作用反馈。实施计划为 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。本机离线筛选为 146 项通过、5 项跳过、2 项取消选择；默认全量为 146 项通过、7 项跳过，静态检查与格式检查通过。5 项 Workspace 跳过均因 Windows 符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。本章已使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 live 测试，另以真实 Agent 在无 Shell 的临时工作区完成 `read_file → edit_file → read_file`，共 4 步，重读和最终字节确认修改成功，临时工作区已清理。本章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。已安装脚本入口未在这台开发机验证，但 CI 已在两个操作系统验证 console 与 module 入口。第 7 章历史记录保持有效：实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`，DeepSeek 的 2 项 live 测试和默认只读三工具 CLI 闭环已验证，提交 `aca0bee` 的 CI 运行 `46890514259` 与 Publish book 运行 `46890514249` 均已成功；这些历史结果不属于第 8 章验证。M2 综合成果仍在第 9 章验收。
+**当前进度（2026-12-03）**：第 1–9 章已完成本地实现与正文，M2 核心离线综合场景已验收。第 9 章新增通用 `ToolResult.final_answer`、命令日志 `CommandJournal`、固定 argv 的 `GitDiffProvider` 和核验证据的 `FinishTool`；Agent 不特判工具名，单个终止结果先追加 tool 消息再直接返回，多工具响应中的终止调用转为 `invalid_finish`。finish 只接受同一原始命令最近一次成功且未超时的记录，不自行运行测试；真实 diff 是当前工作树相对索引的 tracked 文件差异，可能包含用户已有修改且不包含 untracked 文件，不是检查点或 Agent 专属变更。只有 Shell 组合注册 finish，`--allow-write` 与 `--allow-shell` 继续独立。实施计划为 `docs/superpowers/plans/2026-12-03-chapter-09-bug-fix-workflow.md`。Fake Model 已在临时 Python Git 仓库中驱动真实 Workspace 编辑、ShellExecutor、pytest 和 Git 完成六步 Bug 修复闭环，并通过模糊编辑恢复及无命令证据拒绝完成场景。本机离线筛选为 185 项通过、5 项跳过、2 项取消选择；默认全量为 185 项通过、7 项跳过，静态检查与格式检查通过。5 项 Workspace 跳过均因 Windows 符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。模块入口帮助已验证；`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口仍被本机既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。本章真实模型、CI、Publish book 和线上 Pages 尚未验证。
+
+第 8 章历史记录保持有效：实施计划为 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。该章曾使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试，另以真实 Agent 在无 Shell 的临时工作区完成 `read_file → edit_file → read_file`，共 4 步，重读和最终字节确认修改成功。提交 `01f5754` 的 CI 运行 `46911274275` 和 Publish book 运行 `46911274063` 均已成功，线上正文、导航和两张 SVG 已核对。第 7 章历史记录保持有效：实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`，DeepSeek 的 2 项 live 测试和默认只读三工具 CLI 闭环已验证，提交 `aca0bee` 的 CI 运行 `46890514259` 与 Publish book 运行 `46890514249` 均已成功。这些历史结果不属于第 9 章验证。
 
 **M2 综合成果**：Agent 能阅读仓库、精确修改文件、运行测试并展示 Git diff，完成一个小型 Bug 修复闭环。
 
