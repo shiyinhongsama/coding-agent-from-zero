@@ -6,7 +6,9 @@ import pytest
 from coding_agent import cli
 from coding_agent.agent import AgentResult
 from coding_agent.errors import StepLimitExceeded
+from coding_agent.executor import ShellExecutor
 from coding_agent.messages import ModelRequest, ModelResponse
+from coding_agent.workspace import Workspace
 
 
 class FinalModel:
@@ -18,6 +20,15 @@ def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
+
+
+def tool_names(root: Path, allow_shell: bool) -> list[str]:
+    registry = cli.build_tools(
+        executor=ShellExecutor(workspace=root),
+        workspace=Workspace(root),
+        allow_shell=allow_shell,
+    )
+    return [tool.name for tool in registry.definitions]
 
 
 def test_help_supports_legacy_windows_console_encoding(
@@ -36,13 +47,30 @@ def test_help_supports_legacy_windows_console_encoding(
 
 
 def test_shell_requires_explicit_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with pytest.raises(SystemExit) as caught:
-        cli.main(["--prompt", "查看目录"])
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
 
-    assert caught.value.code == 2
-    assert "--allow-shell" in capsys.readouterr().err
+    exit_code = cli.main(["--prompt", "读取仓库"])
+
+    assert exit_code == 2
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> None:
+    assert tool_names(tmp_path, allow_shell=False) == [
+        "list_files",
+        "read_file",
+        "search_text",
+    ]
+    assert tool_names(tmp_path, allow_shell=True) == [
+        "list_files",
+        "read_file",
+        "search_text",
+        "shell",
+    ]
 
 
 def test_missing_api_key_is_configuration_error(
@@ -94,7 +122,7 @@ def test_cli_prints_only_final_answer_to_stdout(
         lambda *, client: FinalModel(),
     )
 
-    exit_code = cli.main(["--prompt", "直接回答，不执行命令", "--allow-shell"])
+    exit_code = cli.main(["--prompt", "直接回答，不执行命令"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -193,6 +221,11 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     assert created[0].config.command_timeout == 7.0
     assert created[0].task == "检查参数"
     assert str(Path.cwd().resolve()) in created[0].environment
-    assert [tool.name for tool in created[0].tools.definitions] == ["shell"]
-    schema = created[0].tools.definitions[0].parameters
+    assert [tool.name for tool in created[0].tools.definitions] == [
+        "list_files",
+        "read_file",
+        "search_text",
+        "shell",
+    ]
+    schema = created[0].tools.definitions[-1].parameters
     assert schema["required"] == ["command"]

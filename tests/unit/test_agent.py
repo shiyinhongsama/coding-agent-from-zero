@@ -1,6 +1,7 @@
 import json
 import time
 from collections.abc import Callable, Iterable
+from pathlib import Path
 
 import pytest
 
@@ -12,8 +13,10 @@ from coding_agent.errors import (
     TimeLimitExceeded,
 )
 from coding_agent.executor import CommandResult, format_observation
+from coding_agent.file_tools import register_file_tools
 from coding_agent.messages import ModelResponse, ToolCall
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
+from coding_agent.workspace import Workspace
 from conftest import FakeModel
 
 
@@ -301,3 +304,57 @@ def test_model_failure_is_not_silently_swallowed() -> None:
 
     with pytest.raises(ModelError, match="offline"):
         agent.run("网络失败")
+
+
+def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "example.py").write_text("needle = 42\n", encoding="utf-8")
+    calls = (
+        ToolCall(
+            id="read-1",
+            name="read_file",
+            arguments='{"path":"src/example.py","line_count":10}',
+        ),
+        ToolCall(
+            id="search-1",
+            name="search_text",
+            arguments='{"path":"src","query":"needle"}',
+        ),
+    )
+    model = FakeModel(
+        [
+            tool_response(*calls),
+            response("example.py 第 1 行包含 needle。"),
+        ]
+    )
+    registry = ToolRegistry()
+    register_file_tools(registry, Workspace(tmp_path))
+    agent = Agent(
+        model=model,
+        tools=registry,
+        environment="OS=test; workspace=read-only",
+        config=config(),
+    )
+
+    result = agent.run("阅读 example.py 并定位 needle")
+
+    assert result.answer == "example.py 第 1 行包含 needle。"
+    assert result.steps == 2
+    assert [tool.name for tool in model.requests[0].tools] == [
+        "list_files",
+        "read_file",
+        "search_text",
+    ]
+    assert [message.role for message in result.messages] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "tool",
+        "assistant",
+    ]
+    observations = [json.loads(message.content) for message in result.messages[3:5]]
+    assert observations[0]["content"] == "1\tneedle = 42"
+    assert observations[1]["content"] == "src/example.py:1:needle = 42"
+    assert model.requests[1].messages[-2].tool_call_id == "read-1"
+    assert model.requests[1].messages[-1].tool_call_id == "search-1"

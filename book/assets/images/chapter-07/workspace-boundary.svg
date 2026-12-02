@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">Workspace 路径边界</title>
+  <desc id="desc">相对路径经过 resolve 和 relative_to 检查，根内普通文件和根内符号链接目标允许读取，父目录穿越和外部符号链接被拒绝。</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 2; }
+      .root { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; }
+      .allow { fill: #ecfdf5; stroke: #047857; stroke-width: 2; }
+      .deny { fill: #fff7ed; stroke: #c2410c; stroke-width: 2; }
+      .arrow { fill: none; stroke: #475569; stroke-width: 2.5; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+      .title { font: 700 30px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .head { font: 700 21px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #0f172a; }
+      .text { font: 17px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #1e293b; }
+      .small { font: 15px 'Segoe UI', 'Microsoft YaHei', sans-serif; fill: #475569; }
+      .code { font: 16px 'Cascadia Code', Consolas, monospace; fill: #1e3a8a; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="1200" height="720"/>
+  <text class="title" x="60" y="58">Workspace：路径语言与真实目标共同决定边界</text>
+  <text class="small" x="60" y="88">所有工具只接受 Workspace 相对路径；绝对路径即使指向根内也拒绝</text>
+
+  <rect class="panel" x="55" y="135" width="260" height="175" rx="14"/>
+  <text class="head" x="80" y="175">① 输入路径</text>
+  <text class="code" x="80" y="216">src/a.py</text>
+  <text class="code" x="80" y="250">./pkg/../a.py</text>
+  <text class="code" x="80" y="284">../outside.txt</text>
+
+  <rect class="root" x="390" y="125" width="350" height="195" rx="14"/>
+  <text class="head" x="420" y="165">② 规范化与包含检查</text>
+  <text class="code" x="420" y="207">candidate = path.resolve()</text>
+  <text class="code" x="420" y="243">candidate.relative_to(root)</text>
+  <text class="small" x="420" y="280">解析 .. 与符号链接，再检查真实路径</text>
+
+  <rect class="allow" x="825" y="115" width="320" height="105" rx="14"/>
+  <text class="head" x="850" y="153">允许｜根内普通文件</text>
+  <text class="text" x="850" y="187">src/a.py → Workspace/src/a.py</text>
+
+  <rect class="allow" x="825" y="250" width="320" height="120" rx="14"/>
+  <text class="head" x="850" y="288">允许｜根内符号链接目标</text>
+  <text class="text" x="850" y="323">alias.txt → Workspace/target.txt</text>
+  <text class="small" x="850" y="350">单文件读取允许；递归遍历仍跳过链接</text>
+
+  <rect class="deny" x="70" y="435" width="460" height="125" rx="14"/>
+  <text class="head" x="100" y="477">拒绝｜父目录穿越与绝对路径</text>
+  <text class="code" x="100" y="516">../outside.txt  /tmp/a  C:\a  C:a</text>
+  <text class="small" x="100" y="544">path_escape：不依赖模型提示词或自律</text>
+
+  <rect class="deny" x="650" y="435" width="495" height="125" rx="14"/>
+  <text class="head" x="680" y="477">拒绝｜解析后指向 Workspace 外部</text>
+  <text class="text" x="680" y="516">link.txt → /outside/secret.txt</text>
+  <text class="small" x="680" y="544">真实目标越界，失败关闭</text>
+
+  <path class="arrow" d="M315 222 H390"/>
+  <path class="arrow" d="M740 180 H790 V168 H825"/>
+  <path class="arrow" d="M740 250 H785 V310 H825"/>
+  <path class="arrow dash" d="M185 310 V390 H300 V435"/>
+  <path class="arrow dash" d="M565 320 V395 H895 V435"/>
+
+  <rect class="panel" x="55" y="610" width="1090" height="65" rx="12"/>
+  <text class="text" x="80" y="650">注意：Workspace 只约束文件工具，不是进程或权限沙箱；显式授权的 Shell 不受此边界限制。</text>
+</svg>

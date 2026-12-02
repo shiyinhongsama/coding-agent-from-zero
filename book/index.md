@@ -14,10 +14,11 @@
 - [第 4 章：命令行入口与本机执行边界](foundations/04-cli-and-execution-boundary.md)
 - [第 5 章：测试隔离、跨平台 CI 与 M1 验收](foundations/05-test-isolation-and-m1-acceptance.md)
 - [第 6 章：从文本动作到原生 Tool Calling](foundations/06-native-tool-calling.md)
+- [第 7 章：Workspace 与仓库阅读工具](foundations/07-workspace-and-read-tools.md)
 
 ## 后续章节
 
-- 第 7 章：Workspace 与仓库阅读工具（M2，尚未开始）。
+- 第 8 章：安全写入与精确编辑（M2，尚未开始）。
 
 ## 本地阅读
 
@@ -34,4 +35,4 @@ uv run zensical build
 
 ## 安全提示
 
-本 Agent 会让模型生成的 Shell 命令以当前操作系统用户权限执行。工作目录不是安全沙箱，`--allow-shell` 的显式确认也不是完整权限系统。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+当前 CLI 默认只提供 Workspace 内的只读文件工具；`--allow-shell` 会额外允许模型生成的 Shell 命令以当前操作系统用户权限执行。Workspace 和命令工作目录都不是安全沙箱，显式确认也不是完整权限系统。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。

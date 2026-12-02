@@ -9,8 +9,10 @@ import httpx
 from coding_agent.agent import Agent, AgentConfig
 from coding_agent.errors import AgentError, ConfigurationError
 from coding_agent.executor import ShellExecutor, format_observation
+from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
+from coding_agent.workspace import Workspace
 
 
 def positive_int(value: str) -> int:
@@ -27,51 +29,61 @@ def positive_float(value: str) -> float:
     return parsed
 
 
-def build_tools(executor: ShellExecutor) -> ToolRegistry:
+def build_tools(
+    *,
+    executor: ShellExecutor,
+    workspace: Workspace,
+    allow_shell: bool,
+) -> ToolRegistry:
     registry = ToolRegistry()
+    register_file_tools(registry, workspace)
 
-    def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
-        result = executor.execute(str(arguments["command"]), timeout=context.timeout)
-        return ToolResult(
-            content=format_observation(result),
-            is_error=result.timed_out or result.exit_code != 0,
-        )
+    if allow_shell:
 
-    registry.register(
-        ToolDefinition(
-            name="shell",
-            description=(
-                "在当前工作目录执行一条 Shell 命令；"
-                "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "command": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "要执行的完整命令",
-                    }
+        def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+            result = executor.execute(
+                str(arguments["command"]), timeout=context.timeout
+            )
+            return ToolResult(
+                content=format_observation(result),
+                is_error=result.timed_out or result.exit_code != 0,
+            )
+
+        registry.register(
+            ToolDefinition(
+                name="shell",
+                description=(
+                    "在当前工作目录执行一条 Shell 命令；"
+                    "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "command": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "要执行的完整命令",
+                        }
+                    },
+                    "required": ["command"],
+                    "additionalProperties": False,
                 },
-                "required": ["command"],
-                "additionalProperties": False,
-            },
-        ),
-        shell,
-    )
+            ),
+            shell,
+        )
     return registry
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="coding-agent",
-        description="M2：原生 Tool Calling 编码 Agent（本机执行，不是沙箱）",
+        description="M2：默认只读的编码 Agent；显式授权后可执行本机 Shell（不是沙箱）",
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
     parser.add_argument(
         "--allow-shell",
         action="store_true",
-        help="明确允许模型生成的命令以当前用户权限在本机执行",
+        help="在只读文件工具之外，额外允许模型生成的命令以当前用户权限执行",
     )
     parser.add_argument("--max-steps", type=positive_int, default=8)
     parser.add_argument("--max-seconds", type=positive_float, default=120.0)
@@ -88,8 +100,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not args.allow_shell:
-        parser.error("M2 会执行模型生成的本机命令；确认风险后显式传入 --allow-shell")
 
     try:
         if not args.prompt.strip():
@@ -108,7 +118,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_seconds=args.max_seconds,
             command_timeout=args.command_timeout,
         )
-        executor = ShellExecutor(workspace=Path.cwd())
+        root = Path.cwd()
+        executor = ShellExecutor(workspace=root)
+        tools = build_tools(
+            executor=executor,
+            workspace=Workspace(root),
+            allow_shell=args.allow_shell,
+        )
         with httpx.Client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}"},
@@ -117,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             model = OpenAICompatibleModel(client=client)
             agent = Agent(
                 model=model,
-                tools=build_tools(executor),
+                tools=tools,
                 environment=executor.description,
                 config=config,
             )
