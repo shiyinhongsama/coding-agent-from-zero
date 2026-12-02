@@ -959,12 +959,12 @@ CI、Publish book 和线上 Pages 只能在用户另行授权提交／推送后�
 
 ## 实施结果记录（2026-12-03）
 
-- 任务 1–7 均已按范围执行；M2 核心离线综合场景已验收。未执行项目仓库的 commit、push 或其他 Git 写操作。
+- 任务 1–7 均已按范围执行；M2 核心离线综合场景已验收。实施阶段未执行 Git 写操作；发布阶段经用户确认后，实现提交 `edb92dc` 已推送到 `main`。
 - 本机 `uv run` 和已安装 console 入口仍受既有 `.pth` GBK 解码问题影响。测试与构建改用项目 `.venv` 的 Python，以 `-S` 和显式 `PYTHONPATH=src;.venv/Lib/site-packages` 运行；没有修改生产代码来规避这个本地环境问题。
 - 本机综合场景的嵌套 pytest 子进程沿用 `-S` 并显式传递 PYTHONPATH；普通环境和 CI 仍使用跨平台的 `sys.executable -m pytest -q`。
 - 初次最终静态检查发现两个导入顺序问题和三处格式问题，只修正了本章测试与第 9 章正文。最终 `ruff check .` 为 `All checks passed!`，`ruff format --check .` 为 `44 files already formatted`。
 - 最终默认全量：**185 项通过、7 项跳过**；最终离线全量：**185 项通过、5 项跳过、2 项取消选择**。5 项 Workspace 跳过均为既有 Windows `WinError 1314` 符号链接权限限制，默认全量另外跳过 2 项真实模型测试。
-- `python -m coding_agent --help` 成功，帮助分别展示 `--allow-write` 与 `--allow-shell`。已安装 `coding-agent.exe --help` 被上述 GBK 解码问题阻断，本机 console 入口未验证。
+- `python -m coding_agent --help` 成功，帮助分别展示 `--allow-write` 与 `--allow-shell`。已安装 `coding-agent.exe --help` 被上述 GBK 解码问题阻断，本机 console 入口未验证；CI 已在 Ubuntu 和 Windows 分别验证 console 与 module 入口。
 - 两次 `zensical build --clean` 均成功并报告 `No issues found`；最终构建复核同样成功。`site/foundations/09-bug-fix-workflow/index.html` 与两张 chapter-09 SVG 均存在，两张 SVG 均通过 XML 解析。
 - 当前进程未设置 `DEEPSEEK_API_KEY` 或 `OPENAI_API_KEY`，本章真实模型测试与真实模型完整 Bug 修复场景均未运行，不能沿用历史章节结果。
-- 本章尚未提交或推送，因此本章 `head_sha`、Ubuntu／Windows CI、Publish book 和线上 Pages 均未验证；后续发布时需要分别核对。
+- 实现提交 `edb92dc6c0b6ca7e541529fb151e27af5a534303` 的 CI 运行 `46927685235` 已成功，Ubuntu 与 Windows 的全部步骤均通过；Publish book 运行 `46927685320` 的 build 和 deploy 均成功。线上第 9 章正文、路线页和两张 SVG 已核对，SVG 均加载成功。

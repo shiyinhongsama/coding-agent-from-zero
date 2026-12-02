@@ -31,7 +31,7 @@
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 9 章当前本地基线：离线筛选运行结果为 **185 项通过、5 项跳过、2 项取消选择**；默认全量为 **185 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过，`python -m coding_agent --help` 已验证两个授权参数独立。`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口在这台开发机仍被既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。本章真实模型、CI、Publish book 和线上 Pages 尚未验证。
+第 9 章验证记录：本地离线筛选运行结果为 **185 项通过、5 项跳过、2 项取消选择**；默认全量为 **185 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过，`python -m coding_agent --help` 已验证两个授权参数独立。`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口在这台开发机仍被既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
 
 第 8 章历史验证记录：2026-12-02 曾使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 `live` 测试；另在临时工作区使用真实 `Agent` 和 `ToolRegistry` 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读与最终字节均确认修改成功，临时工作区已清理。该章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。这些记录不是第 9 章验证。
 
