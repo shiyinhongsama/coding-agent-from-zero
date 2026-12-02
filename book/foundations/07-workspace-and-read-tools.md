@@ -358,7 +358,19 @@ PYTHONPATH=src uv run --no-sync pytest -q
 111 passed, 5 skipped
 ```
 
-3 项 Workspace 跳过均因为当前 Windows 用户没有创建符号链接所需的权限（`WinError 1314`）；默认全量另外跳过 2 项真实模型测试。静态检查 `ruff check .` 和格式检查 `ruff format --check .` 均已通过。本章没有执行真实模型闭环、CI 或 Pages 发布，这些范围保持未验证。
+3 项 Workspace 跳过均因为当前 Windows 用户没有创建符号链接所需的权限（`WinError 1314`）；默认全量另外跳过 2 项真实模型测试。静态检查 `ruff check .` 和格式检查 `ruff format --check .` 均已通过。
+
+### DeepSeek 真实模型与默认只读 CLI 验证
+
+2026-12-02，本章使用 DeepSeek `deepseek-flash`，通过 `https://api.deepseek.com` 的 OpenAI-compatible Chat Completions 端点进行了显式验证。两项 `live` 测试实际结果为 **2 项通过**：文本测试收到非空、已归一化的响应；工具测试收到一个带非空 ID 的 `shell` 调用，参数可解析为只含非空 `command` 的 JSON 对象。该协议测试没有创建 Executor，也没有执行模型给出的命令。
+
+随后通过 `python -m coding_agent` 包入口、且不传 `--allow-shell` 完成一次默认只读 CLI 闭环。模型依次调用 `list_files` 查看 `src/coding_agent`，调用 `read_file` 读取 `workspace.py` 前 20 行，再调用 `search_text` 搜索 `class Workspace`，最终回答正确列出目录条目并定位 `WorkspaceError` 与 `Workspace`。该运行没有注册 Shell，也没有修改文件。
+
+真实调用使用读者自己的受控密钥配置，密钥不得写入仓库。上述结果只证明本机、当日、该模型和这组提示下的行为，不替代离线确定性测试，也不覆盖所有模型版本或未来服务兼容性。
+
+### CI 与 Pages 验证
+
+第 7 章提交 `aca0bee` 的 CI 运行 `46890514259` 已成功，Ubuntu 与 Windows 两个矩阵任务均完成锁文件安装、两个 CLI 入口、静态检查、格式检查、离线测试和书籍构建。Publish book 运行 `46890514249` 的构建与 Pages 部署均成功；线上第 7 章正文、导航和两张 SVG 已实际打开核对。
 
 ## 对照实验
 
@@ -454,7 +466,8 @@ workspace.read_file(str((tmp_path / "inside.txt").resolve()))
 - [x] 默认 CLI 不含 `shell`；`--allow-shell` 只额外注册 Shell。
 - [x] Fake Model 在没有 Executor 和子进程的情况下完成读取与搜索闭环。
 - [x] 111 项默认测试通过；符号链接权限和真实模型隔离造成的跳过已明确记录。
-- [ ] 本章真实模型、CI 和 Pages 尚未验证，不写成已完成。
+- [x] DeepSeek 两项 live 测试和默认只读三工具 CLI 闭环已验证。
+- [x] 第 7 章 CI、Pages 构建部署及线上正文和配图已验证。
 - [ ] 精确编辑与 Bug 修复尚未实现，**M2 仍在进行，不能验收为完成**。
 
 常用验证命令：

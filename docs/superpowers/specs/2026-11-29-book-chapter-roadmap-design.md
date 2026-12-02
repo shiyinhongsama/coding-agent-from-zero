@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–7 章已完成；M1 已验收，M2 进行中；第 7 章真实模型、CI 与 Pages 尚未验证
+- 状态：第 1–7 章已完成；M1 已验收，M2 进行中；第 7 章真实模型、CI 与 Pages 已验证
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -83,7 +83,7 @@
 | 第 8 章 | 安全写入与精确编辑 | `write_file`、`edit_file`、读取后覆盖、唯一匹配、失败不部分写入、敏感路径保护 | 精确编辑失败不会破坏文件；模糊匹配和未授权覆盖被拒绝；成功与失败均有结构化结果 |
 | 第 9 章 | 复现失败测试：完成第一次 Bug 修复 | 阅读、编辑、测试反馈、`finish`、Git diff、临时仓库综合场景 | Fake Model 驱动 Agent 复现并修复失败测试；最终输出包含验证结果和变更摘要；编辑失败无残留破坏 |
 
-**当前进度（2026-12-02）**：第 7 章已完成本地实现、书籍正文与两张原创 SVG。`Workspace` 提供相对路径与真实路径边界、确定性列表、严格 UTF-8 行范围读取和无外部进程的有界搜索；`list_files`、`read_file`、`search_text` 使用结构化 JSON 结果。CLI 默认只读，`--allow-shell` 仅额外注册 Shell；Fake Model 已证明无 Executor、无子进程的两工具阅读闭环。实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。本机默认测试为 111 项通过、5 项跳过；本章真实模型、CI、Pages 和已安装脚本入口尚未验证。第 6 章的 DeepSeek、CI 与 Pages 成功记录保留为历史结果，不代表本章已做同类验证。M2 综合成果仍在第 9 章验收。
+**当前进度（2026-12-02）**：第 7 章已完成本地实现、书籍正文与两张原创 SVG。`Workspace` 提供相对路径与真实路径边界、确定性列表、严格 UTF-8 行范围读取和无外部进程的有界搜索；`list_files`、`read_file`、`search_text` 使用结构化 JSON 结果。CLI 默认只读，`--allow-shell` 仅额外注册 Shell；Fake Model 已证明无 Executor、无子进程的两工具阅读闭环。实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。本机默认测试为 111 项通过、5 项跳过。DeepSeek `deepseek-flash` 的 2 项 live 测试和默认只读三工具 CLI 闭环均已验证；提交 `aca0bee` 的 CI 运行 `46890514259` 在 Ubuntu／Windows 通过，Publish book 运行 `46890514249` 构建部署成功，线上正文和配图已核对。已安装脚本入口在本机仍未验证。M2 综合成果仍在第 9 章验收。
 
 **M2 综合成果**：Agent 能阅读仓库、精确修改文件、运行测试并展示 Git diff，完成一个小型 Bug 修复闭环。
 

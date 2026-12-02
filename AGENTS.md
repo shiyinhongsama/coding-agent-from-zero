@@ -16,7 +16,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 7 章已新增 `Workspace` 与 `list_files`、`read_file`、`search_text` 三个只读工具。文件工具只接受 Workspace 相对路径，通过 `resolve()` 和 `relative_to()` 检查真实路径；列表与目录搜索跳过符号链接，读取允许解析后仍在根内的链接目标。单文件默认最多 256 KiB，`content` 默认最多 12,000 字符，列表／读取／搜索默认返回 200 项，并有相应的行数、匹配数和候选文件扫描上限。CLI 默认只注册三个只读工具，`--allow-shell` 仅额外注册既有 Shell，不再是所有运行的前置条件。Workspace 不是沙箱。
 
-第 7 章独立实施计划位于 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。当前本地基线为 111 项测试通过、5 项默认跳过；其中 2 项为真实模型隔离，3 项因当前 Windows 用户缺少符号链接权限跳过。静态检查与格式检查通过；本章真实模型、CI 和 Pages 尚未验证，已安装脚本入口仍未在这台开发机验证。
+第 7 章独立实施计划位于 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。当前本地基线为 111 项测试通过、5 项默认跳过；其中 2 项为真实模型隔离，3 项因当前 Windows 用户缺少符号链接权限跳过。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过 2 项 live 测试，另在不传 `--allow-shell` 的情况下完成三工具默认只读 CLI 闭环，未注册 Shell、未修改文件。第 7 章提交 `aca0bee` 的 CI 运行 `46890514259` 已在 Ubuntu 和 Windows 通过；Publish book 运行 `46890514249` 构建与部署成功，线上正文、导航和两张 SVG 已核对。已安装脚本入口仍未在这台开发机验证。
 
 第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；第 6 章提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 7 章已经完成同类验证。
 
