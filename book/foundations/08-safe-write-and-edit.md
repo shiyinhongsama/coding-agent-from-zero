@@ -497,7 +497,7 @@ PYTHONPATH=src uv run --no-sync pytest -q
 
 5 项 Workspace 跳过均因为当前 Windows 用户没有创建符号链接所需的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过。`python -m coding_agent --help` 已确认两个授权标志独立展示，`zensical build --clean` 已成功完成且报告 `No issues found`。
 
-2026-12-02 已使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 `live` 测试，结果为 `2 passed`。另在临时工作区使用真实 `Agent` 和 `ToolRegistry`，在 `allow_shell=False`、`allow_write=True` 下完成 `read_file → edit_file → read_file`，共 4 步；注册工具中没有 Shell，第二次读取确认 `timeout = 30`，最终字节为 `b"timeout = 30\nretries = 1\n"`，临时工作区已清理。本章尚未运行本章提交的 CI 或 Pages 部署，已安装脚本入口也未在这台开发机验证。
+2026-12-02 已使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 `live` 测试，结果为 `2 passed`。另在临时工作区使用真实 `Agent` 和 `ToolRegistry`，在 `allow_shell=False`、`allow_write=True` 下完成 `read_file → edit_file → read_file`，共 4 步；注册工具中没有 Shell，第二次读取确认 `timeout = 30`，最终字节为 `b"timeout = 30\nretries = 1\n"`，临时工作区已清理。本章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过，包括两个 CLI 入口、静态检查、格式检查、离线测试和书籍构建；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功。线上主页的作者清单、创作缘起和第 8 章导航，以及本章正文与两张 SVG 均已核对。已安装脚本入口未在这台开发机验证。
 
 ## 对照实验
 
@@ -610,7 +610,8 @@ print(text.find(old_text, text.find(old_text) + 1))  # 1：第二个潜在起点
 - [x] Fake Model 证明读取、编辑、重读确认及两类失败零副作用闭环。
 - [x] 146 项默认测试通过；5 项符号链接权限跳过和 2 项真实模型隔离已记录。
 - [x] DeepSeek 的 2 项 live 测试通过；真实模型在无 Shell 的临时工作区完成读取、编辑、重读闭环。
-- [ ] 本章 CI、Pages 和已安装脚本入口尚未验证。
+- [x] 本章提交 `01f5754` 的 CI 运行 `46911274275` 在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署成功，线上正文、主页导航和两张 SVG 已核对。
+- [ ] 已安装脚本入口尚未在这台开发机验证；CI 已在两个操作系统验证 console 与 module 入口。
 - [ ] 第 9 章综合 Bug 修复、`finish` 和 Git diff 尚未实现，**M2 仍在进行，不能验收为完成**。
 
 常用验证命令：

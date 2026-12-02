@@ -18,7 +18,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 8 章已新增 `write_file`、`edit_file` 和独立 `--allow-write`。已有文件必须在同一 `Workspace` 实例中完整读取，修改前以原始字节 SHA-256 检测外部变化，成功修改后旧授权失效；截断读取、搜索、列表和跨实例读取不授权。编辑只接受唯一精确匹配并识别重叠匹配，保留 BOM 和未修改区域的换行；写入与编辑结果均受 256 KiB 预算约束，通过同目录临时文件、`flush()`／`fsync()` 和一次 `os.replace()` 完成。`.git`、`.env` 及变体和常见私钥文件受写入保护，`.env.example` 是明确例外。默认 CLI 仍只读，`--allow-write` 与 `--allow-shell` 互不隐含；Workspace 和敏感路径清单都不是沙箱，获授权的 Shell 可绕过文件工具规则。
 
-第 8 章独立实施计划位于 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。当前本地基线为离线筛选 146 项通过、5 项跳过、2 项取消选择；默认全量 146 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 live 测试；另在临时工作区以真实 Agent 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读和最终字节确认修改成功，临时工作区已清理。本章 CI、Pages 和已安装脚本入口尚未验证。
+第 8 章独立实施计划位于 `docs/superpowers/plans/2026-12-02-chapter-08-safe-write-and-edit.md`。当前本地基线为离线筛选 146 项通过、5 项跳过、2 项取消选择；默认全量 146 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 live 测试；另在临时工作区以真实 Agent 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读和最终字节确认修改成功，临时工作区已清理。本章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。已安装脚本入口未在这台开发机验证，但 CI 已在两个操作系统验证 console 与 module 入口。
 
 第 7 章历史记录继续保留：实施计划为 `docs/superpowers/plans/2026-12-01-chapter-07-workspace-and-read-tools.md`。2026-12-02 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试，另完成三工具默认只读 CLI 闭环；提交 `aca0bee` 的 CI 运行 `46890514259` 和 Publish book 运行 `46890514249` 均已成功，线上正文、导航和两张 SVG 已核对。
 

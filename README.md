@@ -27,7 +27,7 @@
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 8 章当前本地基线：离线筛选运行结果为 **146 项通过、5 项跳过、2 项取消选择**；默认全量为 **146 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过。2026-12-02 已使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 `live` 测试；另在临时工作区使用真实 `Agent` 和 `ToolRegistry` 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读与最终字节均确认修改成功，临时工作区已清理。本章 CI、Pages 和已安装脚本入口尚未验证。
+第 8 章当前本地基线：离线筛选运行结果为 **146 项通过、5 项跳过、2 项取消选择**；默认全量为 **146 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过。2026-12-02 已使用 DeepSeek `deepseek-flash` 显式运行并通过当前 2 项 `live` 测试；另在临时工作区使用真实 `Agent` 和 `ToolRegistry` 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读与最终字节均确认修改成功，临时工作区已清理。本章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。已安装脚本入口未在这台开发机验证，但 CI 已在两个操作系统验证 console 与 module 入口。
 
 第 7 章历史验证记录：2026-12-02 曾使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 `live` 测试，并通过 `python -m coding_agent` 在不传 `--allow-shell` 的情况下完成 `list_files`、`read_file`、`search_text` 三工具默认只读闭环，未注册 Shell、未修改文件。第 7 章提交 `aca0bee` 的 CI 运行 `46890514259` 已在 Ubuntu 和 Windows 通过；Publish book 运行 `46890514249` 的构建与 Pages 部署均成功，线上第 7 章正文、导航和两张 SVG 已核对。这些记录不是第 8 章验证。
 
