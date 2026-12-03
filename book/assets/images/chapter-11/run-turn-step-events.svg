@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Run、Turn、Step 与事件顺序</title>
+  <desc id="desc">当前一次 Agent.run 对应一个 Run 和一个 Turn，二者 ID 独立。每个真实模型响应开启一个 Step。直接回答依次产生 RunStarted、StepStarted、ModelResponseReceived、RunCompleted；工具取消没有结果事件。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font: 700 30px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #172033; }
+      .subtitle { font: 16px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #64748b; }
+      .heading { font: 700 20px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #172033; }
+      .body { font: 16px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #475569; }
+      .small { font: 14px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #64748b; }
+      .event { font: 700 15px "Consolas", "Microsoft YaHei", monospace; fill: #172033; }
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#f8fafc"/>
+  <text x="55" y="55" class="title">Run、Turn、Step：共享关联，各自表达不同层级</text>
+  <text x="55" y="85" class="subtitle">当前实现中一次 Agent.run() 暂时对应一个 Run 和一个 Turn，但两个 ID 不能混用</text>
+
+  <rect x="50" y="120" width="720" height="240" rx="20" fill="#eff6ff" stroke="#60a5fa" stroke-width="2"/>
+  <text x="75" y="153" class="heading">Run｜run_id = 7f3…</text>
+  <text x="745" y="153" text-anchor="end" class="small">Core 一次连续执行</text>
+  <rect x="85" y="175" width="650" height="155" rx="16" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
+  <text x="108" y="207" class="heading">Turn｜turn_id = a91…</text>
+  <text x="710" y="207" text-anchor="end" class="small">用户可感知的交互回合</text>
+  <rect x="110" y="230" width="285" height="72" rx="12" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="252" y="260" text-anchor="middle" class="heading">Step 1</text>
+  <text x="252" y="285" text-anchor="middle" class="small">完整模型响应 + 顺序工具</text>
+  <rect x="420" y="230" width="285" height="72" rx="12" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="562" y="260" text-anchor="middle" class="heading">Step 2</text>
+  <text x="562" y="285" text-anchor="middle" class="small">下一次完整模型响应</text>
+
+  <rect x="805" y="120" width="345" height="240" rx="20" fill="#fff7ed" stroke="#fb923c"/>
+  <text x="830" y="155" class="heading">计数规则</text>
+  <text x="830" y="193" class="body">• Step 从 1 开始</text>
+  <text x="830" y="227" class="body">• sequence 从 1 开始</text>
+  <text x="830" y="261" class="body">• 模型内部重试不新增 Step</text>
+  <text x="830" y="295" class="body">• 限额未通过不发布 StepStarted</text>
+  <text x="830" y="329" class="body">• 同一 Run 内序号严格递增</text>
+
+  <text x="55" y="410" class="heading">直接回答：四个事件构成最小成功轨迹</text>
+  <line x1="155" y1="500" x2="1040" y2="500" stroke="#94a3b8" stroke-width="3" marker-end="url(#arrow)"/>
+  <circle cx="155" cy="500" r="10" fill="#2563eb"/>
+  <circle cx="450" cy="500" r="10" fill="#2563eb"/>
+  <circle cx="745" cy="500" r="10" fill="#2563eb"/>
+  <circle cx="1040" cy="500" r="10" fill="#16a34a"/>
+  <rect x="65" y="435" width="180" height="48" rx="10" fill="#dbeafe"/>
+  <text x="155" y="465" text-anchor="middle" class="event">RunStarted</text>
+  <rect x="360" y="435" width="180" height="48" rx="10" fill="#dbeafe"/>
+  <text x="450" y="465" text-anchor="middle" class="event">StepStarted</text>
+  <rect x="625" y="435" width="240" height="48" rx="10" fill="#dbeafe"/>
+  <text x="745" y="465" text-anchor="middle" class="event">ModelResponseReceived</text>
+  <rect x="950" y="435" width="180" height="48" rx="10" fill="#dcfce7"/>
+  <text x="1040" y="465" text-anchor="middle" class="event">RunCompleted</text>
+  <text x="155" y="535" text-anchor="middle" class="small">sequence = 1</text>
+  <text x="450" y="535" text-anchor="middle" class="small">sequence = 2 · step = 1</text>
+  <text x="745" y="535" text-anchor="middle" class="small">sequence = 3 · 完整响应</text>
+  <text x="1040" y="535" text-anchor="middle" class="small">sequence = 4 · steps = 1</text>
+
+  <rect x="55" y="585" width="1090" height="125" rx="18" fill="#fef2f2" stroke="#f87171"/>
+  <text x="80" y="620" class="heading">工具阶段取消：已开始的调用没有伪造结果</text>
+  <text x="80" y="658" class="event">ToolCallStarted(step=1)</text>
+  <line x1="310" y1="650" x2="425" y2="650" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="450" y="658" class="event" fill="#b91c1c">RunCancelled(step=1)</text>
+  <line x1="690" y1="650" x2="805" y2="650" stroke="#dc2626" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="825" y="658" class="body" fill="#b91c1c">没有 ToolResultReceived</text>
+  <text x="80" y="690" class="small">取消原样传播；不增加连续错误，不发起额外模型请求，也不把取消写成 RunFailed。</text>
+</svg>

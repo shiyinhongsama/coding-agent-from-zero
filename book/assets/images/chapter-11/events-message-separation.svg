@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">运行事件与模型消息是两条不同的数据流</title>
+  <desc id="desc">Agent Core 发布带运行标识的事件给多个消费者，同时把模型消息组装为 ModelRequest 交给模型。事件不会直接进入模型消息。</desc>
+  <defs>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-violet" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#7c3aed"/>
+    </marker>
+    <style>
+      .title { font: 700 30px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #172033; }
+      .subtitle { font: 16px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #64748b; }
+      .lane { font: 700 20px "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .box-title { font: 700 19px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #172033; }
+      .body { font: 15px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #475569; }
+      .small { font: 14px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #64748b; }
+    </style>
+  </defs>
+  <rect width="1200" height="700" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">运行事实与模型消息：两条不同的数据流</text>
+  <text x="60" y="88" class="subtitle">同一 Core，两种消费者；关联依靠 ID，不依靠把事件塞进提示词</text>
+
+  <rect x="40" y="120" width="1120" height="235" rx="22" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="68" y="153" class="lane" fill="#1d4ed8">运行事件｜回答“执行中发生了什么”</text>
+  <rect x="70" y="180" width="245" height="115" rx="14" fill="#ffffff" stroke="#60a5fa" stroke-width="2"/>
+  <text x="192" y="216" text-anchor="middle" class="box-title">Agent Core</text>
+  <text x="192" y="246" text-anchor="middle" class="body">运行、步骤、工具、终态</text>
+  <text x="192" y="273" text-anchor="middle" class="small">同步发布完整事实</text>
+
+  <line x1="315" y1="237" x2="407" y2="237" stroke="#2563eb" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <rect x="420" y="180" width="270" height="115" rx="14" fill="#ffffff" stroke="#60a5fa" stroke-width="2"/>
+  <text x="555" y="216" text-anchor="middle" class="box-title">EventDispatcher</text>
+  <text x="555" y="246" text-anchor="middle" class="body">run_id · turn_id · sequence</text>
+  <text x="555" y="273" text-anchor="middle" class="small">监听器快照 · 顺序广播</text>
+
+  <line x1="690" y1="220" x2="785" y2="194" stroke="#2563eb" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <line x1="690" y1="253" x2="785" y2="283" stroke="#2563eb" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <rect x="800" y="165" width="310" height="60" rx="12" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="955" y="202" text-anchor="middle" class="box-title">消费者 A：状态展示</text>
+  <rect x="800" y="255" width="310" height="60" rx="12" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="955" y="292" text-anchor="middle" class="box-title">消费者 B：本地诊断</text>
+
+  <rect x="40" y="385" width="1120" height="205" rx="22" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <text x="68" y="418" class="lane" fill="#6d28d9">模型消息｜回答“下一次模型调用看见什么”</text>
+  <rect x="70" y="445" width="245" height="100" rx="14" fill="#ffffff" stroke="#a78bfa" stroke-width="2"/>
+  <text x="192" y="481" text-anchor="middle" class="box-title">线性消息历史</text>
+  <text x="192" y="514" text-anchor="middle" class="body">system · user · assistant · tool</text>
+  <line x1="315" y1="495" x2="407" y2="495" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow-violet)"/>
+  <rect x="420" y="445" width="270" height="100" rx="14" fill="#ffffff" stroke="#a78bfa" stroke-width="2"/>
+  <text x="555" y="481" text-anchor="middle" class="box-title">ModelRequest</text>
+  <text x="555" y="514" text-anchor="middle" class="body">messages · model · tools</text>
+  <line x1="690" y1="495" x2="785" y2="495" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow-violet)"/>
+  <rect x="800" y="445" width="310" height="100" rx="14" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="955" y="481" text-anchor="middle" class="box-title">Model.complete()</text>
+  <text x="955" y="514" text-anchor="middle" class="body">返回完整 ModelResponse</text>
+
+  <rect x="245" y="620" width="710" height="50" rx="25" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="600" y="652" text-anchor="middle" class="box-title" fill="#9a3412">事件只在内存中流向消费者，不直接追加进 ModelRequest.messages</text>
+</svg>

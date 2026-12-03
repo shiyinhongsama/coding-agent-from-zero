@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.tools import ToolResult
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    run_id: str
+    turn_id: str
+    sequence: int
+
+    def __post_init__(self) -> None:
+        if not self.run_id.strip():
+            raise ValueError("事件 run_id 不能为空")
+        if not self.turn_id.strip():
+            raise ValueError("事件 turn_id 不能为空")
+        if self.sequence < 1:
+            raise ValueError("事件 sequence 必须大于 0")
+
+
+@dataclass(frozen=True, slots=True)
+class StepEvent(Event):
+    step: int
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if self.step < 1:
+            raise ValueError("事件 step 必须大于 0")
+
+
+@dataclass(frozen=True, slots=True)
+class RunStarted(Event):
+    task: str
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if not self.task.strip():
+            raise ValueError("运行事件 task 不能为空")
+
+
+@dataclass(frozen=True, slots=True)
+class StepStarted(StepEvent):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class ModelResponseReceived(StepEvent):
+    response: ModelResponse
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCallStarted(StepEvent):
+    call: ToolCall
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResultReceived(StepEvent):
+    call_id: str
+    result: ToolResult
+
+    def __post_init__(self) -> None:
+        StepEvent.__post_init__(self)
+        if not self.call_id.strip():
+            raise ValueError("工具结果事件 call_id 不能为空")
+
+
+@dataclass(frozen=True, slots=True)
+class RunCompleted(Event):
+    answer: str
+    steps: int
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if not self.answer.strip():
+            raise ValueError("完成事件 answer 不能为空")
+        if self.steps < 1:
+            raise ValueError("完成事件 steps 必须大于 0")
+
+
+@dataclass(frozen=True, slots=True)
+class RunFailed(Event):
+    error_type: str
+    message: str
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if not self.error_type.strip():
+            raise ValueError("失败事件 error_type 不能为空")
+        if not isinstance(self.message, str):
+            raise TypeError("失败事件 message 必须是字符串")
+
+
+@dataclass(frozen=True, slots=True)
+class RunCancelled(Event):
+    step: int | None = None
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if self.step is not None and self.step < 1:
+            raise ValueError("取消事件 step 必须为 None 或大于 0")
+
+
+AgentEvent = (
+    RunStarted
+    | StepStarted
+    | ModelResponseReceived
+    | ToolCallStarted
+    | ToolResultReceived
+    | RunCompleted
+    | RunFailed
+    | RunCancelled
+)
+EventListener = Callable[[AgentEvent], None]
+
+
+class EventDispatcher:
+    def __init__(self) -> None:
+        self._listeners: list[EventListener] = []
+
+    def subscribe(self, listener: EventListener) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with contextlib.suppress(ValueError):
+                self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def emit(self, event: AgentEvent) -> None:
+        for listener in tuple(self._listeners):
+            listener(event)

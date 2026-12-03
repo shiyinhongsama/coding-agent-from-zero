@@ -1,5 +1,7 @@
+import asyncio
 import json
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -7,6 +9,18 @@ from coding_agent.errors import (
     ConsecutiveErrorLimitExceeded,
     StepLimitExceeded,
     TimeLimitExceeded,
+)
+from coding_agent.events import (
+    AgentEvent,
+    EventDispatcher,
+    ModelResponseReceived,
+    RunCancelled,
+    RunCompleted,
+    RunFailed,
+    RunStarted,
+    StepStarted,
+    ToolCallStarted,
+    ToolResultReceived,
 )
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import Model
@@ -54,6 +68,10 @@ class AgentResult:
     messages: tuple[Message, ...]
 
 
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
 class Agent:
     def __init__(
         self,
@@ -63,120 +81,238 @@ class Agent:
         environment: str,
         config: AgentConfig,
         clock: Callable[[], float] = time.monotonic,
+        events: EventDispatcher | None = None,
+        id_factory: Callable[[], str] = _new_id,
     ) -> None:
         self._model = model
         self._tools = tools
         self._environment = environment
         self._config = config
         self._clock = clock
+        self._events = events
+        self._id_factory = id_factory
 
     async def run(self, task: str) -> AgentResult:
         if not task.strip():
             raise ValueError("task 不能为空")
-        started = self._clock()
-        messages = [
-            Message(
-                role="system",
-                content=_SYSTEM_PROMPT.format(environment=self._environment),
-            ),
-            Message(role="user", content=task),
-        ]
-        steps = 0
-        consecutive_errors = 0
+        run_id = self._id_factory()
+        turn_id = self._id_factory()
+        sequence = 0
+        observer_failed = False
 
-        while True:
-            if steps >= self._config.max_steps:
-                raise StepLimitExceeded(
-                    f"已达到最大步数限制: {self._config.max_steps} 步"
-                )
-            if self._remaining(started) <= 0:
-                raise TimeLimitExceeded("Agent 已达到总时间限制")
+        def next_sequence() -> int:
+            nonlocal sequence
+            sequence += 1
+            return sequence
 
-            response = await self._model.complete(
-                ModelRequest(
-                    messages=tuple(messages),
-                    model=self._config.model,
-                    max_tokens=self._config.max_tokens,
-                    tools=self._tools.definitions,
+        def publish(event: AgentEvent) -> None:
+            nonlocal observer_failed
+            if self._events is None:
+                return
+            try:
+                self._events.emit(event)
+            except BaseException:
+                observer_failed = True
+                raise
+
+        active_step: int | None = None
+        try:
+            publish(
+                RunStarted(
+                    run_id=run_id,
+                    turn_id=turn_id,
+                    sequence=next_sequence(),
+                    task=task,
                 )
             )
-            steps += 1
-            messages.append(
+            started = self._clock()
+            messages = [
                 Message(
-                    role="assistant",
-                    content=response.content,
-                    tool_calls=response.tool_calls,
-                )
-            )
+                    role="system",
+                    content=_SYSTEM_PROMPT.format(environment=self._environment),
+                ),
+                Message(role="user", content=task),
+            ]
+            steps = 0
+            consecutive_errors = 0
 
-            if not response.tool_calls:
-                if response.content.strip():
-                    return AgentResult(
-                        answer=response.content,
-                        steps=steps,
-                        messages=tuple(messages),
+            while True:
+                if steps >= self._config.max_steps:
+                    raise StepLimitExceeded(
+                        f"已达到最大步数限制: {self._config.max_steps} 步"
                     )
-                consecutive_errors += 1
-                if consecutive_errors >= self._config.max_consecutive_errors:
-                    raise ConsecutiveErrorLimitExceeded("模型响应达到连续错误限制")
-                messages.append(Message(role="user", content=_EMPTY_RESPONSE_FEEDBACK))
-                continue
+                if self._remaining(started) <= 0:
+                    raise TimeLimitExceeded("Agent 已达到总时间限制")
 
-            step_failed = False
-            for call in response.tool_calls:
-                remaining = self._remaining(started)
-                if remaining <= 0:
-                    raise TimeLimitExceeded("Agent 在工具执行前达到时间限制")
-                result = await self._tools.dispatch(
-                    call,
-                    context=ToolContext(
-                        timeout=min(self._config.command_timeout, remaining)
-                    ),
+                active_step = steps + 1
+                publish(
+                    StepStarted(
+                        run_id=run_id,
+                        turn_id=turn_id,
+                        sequence=next_sequence(),
+                        step=active_step,
+                    )
                 )
-                if result.final_answer is not None:
-                    if len(response.tool_calls) == 1:
-                        messages.append(
-                            Message(
-                                role="tool",
-                                content=result.content,
-                                tool_call_id=call.id,
+                response = await self._model.complete(
+                    ModelRequest(
+                        messages=tuple(messages),
+                        model=self._config.model,
+                        max_tokens=self._config.max_tokens,
+                        tools=self._tools.definitions,
+                    )
+                )
+                steps += 1
+                messages.append(
+                    Message(
+                        role="assistant",
+                        content=response.content,
+                        tool_calls=response.tool_calls,
+                    )
+                )
+                publish(
+                    ModelResponseReceived(
+                        run_id=run_id,
+                        turn_id=turn_id,
+                        sequence=next_sequence(),
+                        step=steps,
+                        response=response,
+                    )
+                )
+
+                if not response.tool_calls:
+                    if response.content.strip():
+                        active_step = None
+                        publish(
+                            RunCompleted(
+                                run_id=run_id,
+                                turn_id=turn_id,
+                                sequence=next_sequence(),
+                                answer=response.content,
+                                steps=steps,
                             )
                         )
                         return AgentResult(
-                            answer=result.final_answer,
+                            answer=response.content,
                             steps=steps,
                             messages=tuple(messages),
                         )
-                    result = ToolResult(
-                        content=json.dumps(
-                            {
-                                "error": {
-                                    "type": "invalid_finish",
-                                    "message": (
-                                        "完成工具必须独占一次模型响应；"
-                                        "请先处理其他工具结果，再单独调用完成工具。"
-                                    ),
-                                }
-                            },
-                            ensure_ascii=False,
-                        ),
-                        is_error=True,
+                    consecutive_errors += 1
+                    if consecutive_errors >= self._config.max_consecutive_errors:
+                        raise ConsecutiveErrorLimitExceeded("模型响应达到连续错误限制")
+                    messages.append(
+                        Message(role="user", content=_EMPTY_RESPONSE_FEEDBACK)
                     )
-                messages.append(
-                    Message(
-                        role="tool",
-                        content=result.content,
-                        tool_call_id=call.id,
+                    active_step = None
+                    continue
+
+                step_failed = False
+                for call in response.tool_calls:
+                    remaining = self._remaining(started)
+                    if remaining <= 0:
+                        raise TimeLimitExceeded("Agent 在工具执行前达到时间限制")
+                    publish(
+                        ToolCallStarted(
+                            run_id=run_id,
+                            turn_id=turn_id,
+                            sequence=next_sequence(),
+                            step=steps,
+                            call=call,
+                        )
+                    )
+                    result = await self._tools.dispatch(
+                        call,
+                        context=ToolContext(
+                            timeout=min(self._config.command_timeout, remaining)
+                        ),
+                    )
+                    terminal = (
+                        result.final_answer is not None
+                        and len(response.tool_calls) == 1
+                    )
+                    if result.final_answer is not None and not terminal:
+                        result = ToolResult(
+                            content=json.dumps(
+                                {
+                                    "error": {
+                                        "type": "invalid_finish",
+                                        "message": (
+                                            "完成工具必须独占一次模型响应；"
+                                            "请先处理其他工具结果，再单独调用完成工具。"
+                                        ),
+                                    }
+                                },
+                                ensure_ascii=False,
+                            ),
+                            is_error=True,
+                        )
+                    messages.append(
+                        Message(
+                            role="tool",
+                            content=result.content,
+                            tool_call_id=call.id,
+                        )
+                    )
+                    publish(
+                        ToolResultReceived(
+                            run_id=run_id,
+                            turn_id=turn_id,
+                            sequence=next_sequence(),
+                            step=steps,
+                            call_id=call.id,
+                            result=result,
+                        )
+                    )
+                    if result.final_answer is not None and terminal:
+                        final_answer = result.final_answer
+                        active_step = None
+                        publish(
+                            RunCompleted(
+                                run_id=run_id,
+                                turn_id=turn_id,
+                                sequence=next_sequence(),
+                                answer=final_answer,
+                                steps=steps,
+                            )
+                        )
+                        return AgentResult(
+                            answer=final_answer,
+                            steps=steps,
+                            messages=tuple(messages),
+                        )
+                    step_failed = step_failed or result.is_error
+
+                if step_failed:
+                    consecutive_errors += 1
+                    if consecutive_errors >= self._config.max_consecutive_errors:
+                        raise ConsecutiveErrorLimitExceeded(
+                            "工具或响应达到连续错误限制"
+                        )
+                else:
+                    consecutive_errors = 0
+                active_step = None
+        except asyncio.CancelledError:
+            if not observer_failed:
+                publish(
+                    RunCancelled(
+                        run_id=run_id,
+                        turn_id=turn_id,
+                        sequence=next_sequence(),
+                        step=active_step,
                     )
                 )
-                step_failed = step_failed or result.is_error
-
-            if step_failed:
-                consecutive_errors += 1
-                if consecutive_errors >= self._config.max_consecutive_errors:
-                    raise ConsecutiveErrorLimitExceeded("工具或响应达到连续错误限制")
-            else:
-                consecutive_errors = 0
+            raise
+        except Exception as exc:
+            if not observer_failed:
+                publish(
+                    RunFailed(
+                        run_id=run_id,
+                        turn_id=turn_id,
+                        sequence=next_sequence(),
+                        error_type=type(exc).__name__,
+                        message=str(exc),
+                    )
+                )
+            raise
 
     def _remaining(self, started: float) -> float:
         elapsed = self._clock() - started
