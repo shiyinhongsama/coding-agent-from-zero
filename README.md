@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 10 章本地完成，尚未发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 10 章已完成并发布）**。当前包括：
 
 - 无框架、可连接真实 OpenAI-compatible 服务的最小开篇示例
 - 基于 `httpx.AsyncClient` 的 OpenAI-compatible 模型适配器、统一消息、错误分类和可取消的有限重试
@@ -33,7 +33,7 @@
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 10 章验证记录：本地离线筛选运行结果为 **195 项通过、5 项跳过、2 项取消选择**；默认全量为 **195 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。Windows 本机真实 Shell → Python 父进程 → Python 孙进程测试已验证超时和主动取消均无父子进程遗留。POSIX 分支、本机 console 入口、真实模型、真实终端 Ctrl+C、本章 CI 与 Pages 均未验证；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。
+第 10 章验证记录：本地离线筛选运行结果为 **195 项通过、5 项跳过、2 项取消选择**；默认全量为 **195 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。Windows 本机真实 Shell → Python 父进程 → Python 孙进程测试已验证超时和主动取消均无父子进程遗留。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `47144026774` 的构建和 Pages 部署均成功，线上第 10 章正文和两张 SVG 均已核对。POSIX 分支已有 Ubuntu CI 验证，但 POSIX 本机验证未执行；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。第 10 章真实模型与真实终端 Ctrl+C 仍未验证。
 
 第 9 章历史验证记录：本地离线筛选运行结果为 **185 项通过、5 项跳过、2 项取消选择**；默认全量为 **185 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过，`python -m coding_agent --help` 已验证两个授权参数独立。`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口在这台开发机仍被既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
 

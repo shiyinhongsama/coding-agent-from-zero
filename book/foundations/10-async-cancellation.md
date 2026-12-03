@@ -544,9 +544,11 @@ Agent 因而第一次具备了完整的“停止当前工作”路径。但它�
 - [x] `ruff check .` 与 `ruff format --check .` 均通过。
 - [x] `python -m coding_agent --help` 已验证；两个授权开关和超时参数均正常展示。
 - [x] `zensical build --clean` 构建成功且报告无问题；第 10 章 HTML 与两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。
-- [ ] POSIX 分支本机验证：当前开发机为 Windows，未验证；不能把 Windows 进程树结果写成 Linux／macOS 已验证。
-- [ ] 本机已安装 console 入口：仍受既有 `.pth` GBK 解码问题阻断，未验证；模块入口成功不能替代 console 入口。
-- [ ] 第 10 章真实模型、真实终端 Ctrl+C、CI 和 GitHub Pages：未验证；历史章节结果不代替本章验证。
+- [x] 实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已完成并成功：Ubuntu 与 Windows 的依赖安装、console／module 入口、lint、格式、离线测试和书籍构建步骤均通过。
+- [x] 实现提交 `6cbe5cf` 的 Publish book 运行 `47144026774` 已完成并成功：构建与 Pages 部署均通过；线上第 10 章正文和两张 SVG 已实际读取核对。
+- [ ] POSIX 分支本机验证：当前开发机为 Windows，本机未验证；Ubuntu CI 已通过 POSIX 分支所在离线测试，但不能写成 Linux／macOS 本机验证。
+- [ ] 本机已安装 console 入口：仍受既有 `.pth` GBK 解码问题阻断，未验证；CI 的 console 入口通过不能替代本机验证。
+- [ ] 第 10 章真实模型与真实终端 Ctrl+C：未验证；离线测试、模拟中断和 CI 结果不代替这两项验证。
 
 ## 下一章
 

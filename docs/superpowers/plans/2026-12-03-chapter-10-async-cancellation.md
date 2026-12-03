@@ -1437,9 +1437,11 @@ uv run pytest -m live -q
 - `ruff check .` 通过；`ruff format --check .` 报告 45 个文件均已格式化。
 - `python -m coding_agent --help` 已通过；本机已安装 console 入口未验证。
 - `zensical build --clean` 最终构建成功并报告 `No issues found`；`site/foundations/10-async-cancellation/index.html` 存在，两张 SVG 均通过 XML 解析且已复制到站点。
-- `git diff --check` 通过；改动保留在工作区，没有 commit、push、分支或 worktree 操作。
+- 实施前 `git diff --check` 通过；实现提交 `6cbe5cfb36689d65bc03dee45ac69a9a4291da56` 已推送到 `main`，提交后工作区干净。未使用分支或 worktree。
 - 实施中修复了一个迁移回归：异步子进程返回 bytes 后，新增 `_decode_output()` 统一 CRLF／CR 为 LF，保持旧 `subprocess.run(text=True)` 的 universal-newlines 行为。
 - Registry 取消测试曾可能因旧同步 dispatch 直接返回 coroutine 而形成假阳性，因此补充同步 handler 的统一 await 契约测试，获得有效红灯后再实现。
-- Windows 本机真实 Shell → Python 父进程 → Python 孙进程的超时与主动取消清理测试均通过；POSIX 分支本机未验证。
+- Windows 本机真实 Shell → Python 父进程 → Python 孙进程的超时与主动取消清理测试均通过；POSIX 分支本机未验证，Ubuntu CI 已运行并通过对应离线测试。
 - CLI Ctrl+C 测试模拟事件循环中断并验证 Agent 与客户端清理、stderr 和退出码 130；真实终端信号未验证。
-- 第 10 章真实模型、CI、Publish book 和线上 Pages 均未验证；历史章节记录不构成本章外部验收。
+- 实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已完成并成功，Ubuntu 与 Windows 的依赖安装、console／module 入口、lint、格式、离线测试和书籍构建步骤均通过；本机 console 入口仍未验证。
+- 实现提交 `6cbe5cf` 的 Publish book 运行 `47144026774` 已完成并成功，构建与 Pages 部署均通过；线上第 10 章正文和两张 SVG 已实际读取核对。
+- 第 10 章真实模型与真实终端 Ctrl+C 仍未验证；历史章节记录不构成本章外部验收。

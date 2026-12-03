@@ -10,7 +10,7 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 10 章本地完成，尚未发布）
+## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 10 章已完成并发布）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
@@ -22,7 +22,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 10 章已将 `Model.complete()`、`ToolRegistry.dispatch()`、`Executor.execute()` 和 `Agent.run()` 统一迁移为异步契约。模型使用 `httpx.AsyncClient` 和可注入异步 sleep，请求与退避取消自然传播；Registry 只对 awaitable 结果 await，文件工具与 FinishTool 仍为同步 handler。ShellExecutor 使用原生 asyncio 子进程和持久 communicate Task，超时在清理后返回 `exit_code=None, timed_out=True`，主动取消在清理后重新抛出 CancelledError。POSIX 使用独立进程组与 SIGTERM／SIGKILL，Windows 使用 CREATE_NEW_PROCESS_GROUP 和固定 argv 的 `taskkill /PID <pid> /T /F`。清理只覆盖普通受管派生进程，不是沙箱；取消不是回滚，同步 handler 只能在 await 边界前后取消。CLI 保留同步 main，以一次 `asyncio.run()` 管理 AsyncClient 和 Agent，Ctrl+C 契约返回 130；取消中的 Shell 不写 CommandJournal，不计连续错误，不发起额外模型请求。
 
-第 10 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-10-async-cancellation.md`。当前本地基线为离线筛选 195 项通过、5 项跳过、2 项取消选择；默认全量 195 项通过、7 项跳过。Windows 本机真实父子进程树超时与取消清理测试已通过。静态检查、格式检查和模块入口帮助通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。POSIX 分支、本机 console 入口、第 10 章真实模型、真实终端 Ctrl+C、CI 和 Pages 未验证；不得把历史章节的发布结果写成本章结果。
+第 10 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-10-async-cancellation.md`。当前本地基线为离线筛选 195 项通过、5 项跳过、2 项取消选择；默认全量 195 项通过、7 项跳过。Windows 本机真实父子进程树超时与取消清理测试已通过。静态检查、格式检查和模块入口帮助通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `47144026774` 的构建和 Pages 部署均成功，线上第 10 章正文和两张 SVG 均已核对。POSIX 分支已有 Ubuntu CI 验证，但 POSIX 本机验证未执行；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。第 10 章真实模型与真实终端 Ctrl+C 仍未验证；不得把历史章节或其他环境的发布结果写成本机结果。
 
 第 9 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-09-bug-fix-workflow.md`。Fake Model 已在临时 Python Git 仓库中驱动真实 Workspace 编辑、ShellExecutor、pytest 和 Git 完成“读取源码与测试 → 失败测试 → 精确编辑 → 同命令成功测试 → finish”六步闭环；另有模糊编辑恢复和无命令证据拒绝完成场景。当前本地基线为离线筛选 185 项通过、5 项跳过、2 项取消选择；默认全量 185 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过，模块入口帮助已验证；`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口仍被本机既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
 
