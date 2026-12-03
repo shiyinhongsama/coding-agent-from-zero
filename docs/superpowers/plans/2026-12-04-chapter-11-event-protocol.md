@@ -1483,7 +1483,7 @@ git commit -m "Add chapter 11 event protocol"
 
 ## Implementation Record
 
-实施日期：2026-12-04。所有计划任务已在当前会话内联完成，没有使用子代理，没有执行 commit、push 或发布操作。
+实施日期：2026-12-04。所有计划任务已在当前会话内联完成，没有使用子代理。用户确认后，实现提交 `f403229299691b16740ec84558da6e5bee5c2590` 已推送到 `main`，CI、Pages 和线上内容均已核对。
 
 ### 实际交付
 
@@ -1515,4 +1515,8 @@ git commit -m "Add chapter 11 event protocol"
 - `coding-agent --help`：本机 console 入口仍受 `.pth` GBK 解码问题阻断，未验证。
 - 书籍构建：完成并报告 `No issues found`。
 - 第 11 章 HTML：存在；两张 SVG：存在且均通过 XML 解析。
-- 真实模型、CI、GitHub Pages：本章未验证。
+- 真实模型：本章未验证。
+- 实现提交：`f403229299691b16740ec84558da6e5bee5c2590`，已通过本机代理推送到 `origin/main`。
+- CI 运行 `47155149207`：Ubuntu 第 1 次尝试全部通过；Windows 第 1 次仅 `tests/unit/test_executor.py::test_command_timeout_is_structured` 失败，日志显示 `taskkill` 后等待进程退出超过 5 秒，并有事件循环关闭警告。本机同一用例连续 10 次运行均通过；未修改无关执行器代码，只重跑失败的 Windows 作业，第 2 次尝试全部通过。
+- Publish book 运行 `47155149058`：构建与 Pages 部署成功。
+- 线上第 11 章 HTML：包含章节标题、两张配图和固定源码阅读内容；两张线上 SVG 均可访问且通过 XML 解析。

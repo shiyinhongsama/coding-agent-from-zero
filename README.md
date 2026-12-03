@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–10 章已发布，第 11 章已完成实现与本地验证，尚未发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–11 章已发布）**。当前包括：
 
 - 类型化内存运行事件、独立 Run／Turn ID、严格递增序号和 Step 关联
 - 同步多消费者 EventDispatcher，支持幂等退订、快照广播和失败／取消互斥终态
@@ -35,7 +35,7 @@
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 11 章验证记录：本地离线筛选为 **212 项通过、5 项跳过、2 项取消选择**；默认全量为 **212 项通过、7 项跳过**。5 项 Workspace 跳过均因 Windows 符号链接权限，默认全量另外跳过 2 项真实模型测试。Agent 与事件测试合计 39 项通过，覆盖多消费者、finish、模型／工具取消和订阅者异常边界。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；书籍构建报告无问题，第 11 章 HTML 和两张 SVG 均存在且 SVG 通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。本章真实模型、CI 和 Pages 均未验证，尚未提交或发布。
+第 11 章验证记录：本地离线筛选为 **212 项通过、5 项跳过、2 项取消选择**；默认全量为 **212 项通过、7 项跳过**。5 项 Workspace 跳过均因 Windows 符号链接权限，默认全量另外跳过 2 项真实模型测试。Agent 与事件测试合计 39 项通过，覆盖多消费者、finish、模型／工具取消和订阅者异常边界。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；书籍构建报告无问题，第 11 章 HTML 和两张 SVG 均存在且 SVG 通过 XML 解析。实现提交 `f403229` 的 CI 运行 `47155149207`：Ubuntu 第 1 次尝试通过；Windows 第 1 次在既有 `test_command_timeout_is_structured` 的 `taskkill` 后等待中失败，定位后本机连续 10 次复测通过，仅重跑该失败作业，第 2 次尝试通过。Publish book 运行 `47155149058` 成功，线上第 11 章正文、固定源码链接和两张 SVG 均已核对，线上 SVG 均通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证；本章真实模型未验证。
 
 第 10 章验证记录：本地离线筛选运行结果为 **195 项通过、5 项跳过、2 项取消选择**；默认全量为 **195 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。Windows 本机真实 Shell → Python 父进程 → Python 孙进程测试已验证超时和主动取消均无父子进程遗留。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `47144026774` 的构建和 Pages 部署均成功，线上第 10 章正文和两张 SVG 均已核对。POSIX 分支已有 Ubuntu CI 验证，但 POSIX 本机验证未执行；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。第 10 章真实模型与真实终端 Ctrl+C 仍未验证。
 

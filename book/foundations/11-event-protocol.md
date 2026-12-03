@@ -509,4 +509,6 @@ Dispatcher 只保存当前监听器，不保存事件历史，不提供重启恢
 - [x] `python -m coding_agent --help` 通过，未新增事件或 stream-json 参数。
 - [x] 书籍构建报告无问题，本章 HTML 和两张原创 SVG 均存在，SVG 均通过 XML 解析。
 - [ ] 本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。
-- [ ] 真实模型、CI 和 GitHub Pages：本章尚未验证。
+- [ ] 真实模型：本章尚未验证。
+- [x] 实现提交 `f403229` 的 CI 运行 `47155149207`：Ubuntu 第 1 次尝试通过；Windows 第 1 次在既有 Shell 超时用例的进程清理中失败，定位后仅重跑该作业，第 2 次尝试通过。
+- [x] Publish book 运行 `47155149058` 成功，线上本章正文、固定源码链接和两张 SVG 均已核对，线上 SVG 均通过 XML 解析。
