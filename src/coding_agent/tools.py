@@ -1,5 +1,6 @@
+import inspect
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,7 +41,10 @@ class ToolContext:
             raise ValueError("工具 timeout 必须大于 0")
 
 
-ToolHandler = Callable[[dict[str, Any], ToolContext], ToolResult]
+ToolHandler = Callable[
+    [dict[str, Any], ToolContext],
+    ToolResult | Awaitable[ToolResult],
+]
 
 
 class ToolRegistry:
@@ -68,7 +72,7 @@ class ToolRegistry:
         self._handlers[definition.name] = handler
         self._validators[definition.name] = Draft202012Validator(definition.parameters)
 
-    def dispatch(self, call: ToolCall, *, context: ToolContext) -> ToolResult:
+    async def dispatch(self, call: ToolCall, *, context: ToolContext) -> ToolResult:
         definition = self._definitions.get(call.name)
         if definition is None:
             return self._error("unknown_tool", f"未知工具: {call.name}")
@@ -82,7 +86,12 @@ class ToolRegistry:
             self._validators[call.name].validate(arguments)
         except ValidationError as exc:
             return self._error("invalid_arguments", exc.message)
-        return self._handlers[call.name](arguments, context)
+        result = self._handlers[call.name](arguments, context)
+        if inspect.isawaitable(result):
+            result = await result
+        if not isinstance(result, ToolResult):
+            raise TypeError("工具 handler 必须返回 ToolResult 或 awaitable ToolResult")
+        return result
 
     @staticmethod
     def _error(error_type: str, message: str) -> ToolResult:

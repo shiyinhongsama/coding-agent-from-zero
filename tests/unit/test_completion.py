@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -263,9 +264,11 @@ def test_finish_schema_rejects_invalid_calls_before_handler(
     registry = ToolRegistry()
     registry.register(tool.definition, tool)
 
-    result = registry.dispatch(
-        ToolCall(id="finish-1", name="finish", arguments=json.dumps(arguments)),
-        context=ToolContext(timeout=5.0),
+    result = asyncio.run(
+        registry.dispatch(
+            ToolCall(id="finish-1", name="finish", arguments=json.dumps(arguments)),
+            context=ToolContext(timeout=5.0),
+        )
     )
 
     assert error_type(result) == "invalid_arguments"

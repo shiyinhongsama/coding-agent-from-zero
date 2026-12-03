@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 
@@ -16,9 +17,11 @@ def registry_for(root: Path, *, allow_write: bool = False) -> ToolRegistry:
 
 
 def dispatch(registry: ToolRegistry, name: str, arguments: str):
-    return registry.dispatch(
-        ToolCall(id="call-1", name=name, arguments=arguments),
-        context=ToolContext(timeout=1.0),
+    return asyncio.run(
+        registry.dispatch(
+            ToolCall(id="call-1", name=name, arguments=arguments),
+            context=ToolContext(timeout=1.0),
+        )
     )
 
 

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-labelledby="title desc">
+  <title id="title">Shell 进程树在 POSIX 与 Windows 上的清理路径</title>
+  <desc id="desc">Shell 启动 Python 父进程，父进程再启动孙进程。POSIX 使用独立进程组和 SIGTERM、SIGKILL，Windows 使用新进程组和 taskkill 树终止。超时返回结构化结果，主动取消清理后继续传播。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#315b7d"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f9fc; }
+      .box { fill: #ffffff; stroke: #b8c7d5; stroke-width: 2; }
+      .process { fill: #e8f0f7; stroke: #315b7d; stroke-width: 2; }
+      .posix { fill: #edf7f1; stroke: #4f8a68; stroke-width: 2; }
+      .windows { fill: #fff1dc; stroke: #b87522; stroke-width: 2; }
+      .timeout { fill: #fff4f4; stroke: #b84a4a; stroke-width: 2; }
+      .cancel { fill: #f1edfa; stroke: #7559a6; stroke-width: 2; }
+      .title { font: 700 28px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #18324a; }
+      .section { font: 700 22px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #18324a; }
+      .label { font: 700 18px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #18324a; }
+      .text { font: 16px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #243b50; }
+      .small { font: 14px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #496176; }
+      .line { stroke: #315b7d; stroke-width: 2.5; marker-end: url(#arrow); }
+      .dash { stroke: #8296a8; stroke-width: 2; stroke-dasharray: 6 6; }
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="800" rx="22"/>
+  <text class="title" x="600" y="46" text-anchor="middle">不要只停 Shell：清理它启动的普通进程树</text>
+
+  <text class="section" x="600" y="88" text-anchor="middle">本章测试使用的真实进程结构</text>
+  <rect class="process" x="90" y="112" width="250" height="68" rx="12"/>
+  <rect class="process" x="475" y="112" width="250" height="68" rx="12"/>
+  <rect class="process" x="860" y="112" width="250" height="68" rx="12"/>
+  <text class="label" x="215" y="142" text-anchor="middle">PowerShell / /bin/sh</text>
+  <text class="small" x="215" y="165" text-anchor="middle">执行器直接管理的子进程</text>
+  <text class="label" x="600" y="142" text-anchor="middle">Python 父进程</text>
+  <text class="small" x="600" y="165" text-anchor="middle">写入 parent.pid 并启动子进程</text>
+  <text class="label" x="985" y="142" text-anchor="middle">Python 孙进程</text>
+  <text class="small" x="985" y="165" text-anchor="middle">写入 child.pid，持续等待</text>
+  <line class="line" x1="340" y1="146" x2="465" y2="146"/>
+  <line class="line" x1="725" y1="146" x2="850" y2="146"/>
+  <text class="text" x="600" y="211" text-anchor="middle">若只终止 Shell，右侧两个进程可能继续运行</text>
+
+  <rect class="posix" x="55" y="242" width="525" height="268" rx="16"/>
+  <rect class="windows" x="620" y="242" width="525" height="268" rx="16"/>
+  <text class="section" x="318" y="280" text-anchor="middle">POSIX：进程组</text>
+  <text class="section" x="883" y="280" text-anchor="middle">Windows：任务树</text>
+
+  <text class="text" x="85" y="320">1. start_new_session=True</text>
+  <text class="small" x="105" y="346">直接子进程 PID 同时是进程组 ID</text>
+  <text class="text" x="85" y="384">2. os.killpg(pid, SIGTERM)</text>
+  <text class="small" x="105" y="410">给普通派生进程 0.2 秒退出宽限</text>
+  <text class="text" x="85" y="448">3. os.killpg(pid, SIGKILL)</text>
+  <text class="small" x="105" y="474">再等待直接子进程退出；消失竞态可接受</text>
+
+  <text class="text" x="650" y="320">1. CREATE_NEW_PROCESS_GROUP</text>
+  <text class="small" x="670" y="346">创建由执行器管理的新进程组</text>
+  <text class="text" x="650" y="384">2. taskkill /PID &lt;pid&gt; /T /F</text>
+  <text class="small" x="670" y="410">固定 argv，不拼接另一段 Shell 命令</text>
+  <text class="text" x="650" y="448">3. 等待直接子进程退出</text>
+  <text class="small" x="670" y="474">返回码 0 或目标已消失的 128；其他报错</text>
+
+  <line class="dash" x1="318" y1="510" x2="318" y2="548"/>
+  <line class="dash" x1="883" y1="510" x2="883" y2="548"/>
+  <line class="line" x1="600" y1="211" x2="600" y2="532"/>
+
+  <rect class="timeout" x="65" y="560" width="505" height="112" rx="14"/>
+  <rect class="cancel" x="630" y="560" width="505" height="112" rx="14"/>
+  <text class="label" x="318" y="596" text-anchor="middle">超时：一种可观察的命令结果</text>
+  <text class="text" x="318" y="628" text-anchor="middle">清理并收完输出后返回 timed_out=True</text>
+  <text class="small" x="318" y="653" text-anchor="middle">exit_code=None；保留部分输出与截断元数据</text>
+  <text class="label" x="883" y="596" text-anchor="middle">主动取消：一种向外传播的控制流</text>
+  <text class="text" x="883" y="628" text-anchor="middle">清理后重新抛出 CancelledError</text>
+  <text class="small" x="883" y="653" text-anchor="middle">不伪造 CommandResult，不写入命令完成证据</text>
+
+  <rect class="box" x="65" y="700" width="1070" height="68" rx="12"/>
+  <text class="text" x="600" y="729" text-anchor="middle">能力边界：仅覆盖仍属于受管进程组 / 任务树的普通派生进程</text>
+  <text class="small" x="600" y="754" text-anchor="middle">主动脱离进程组、Job 或交由无关服务接管的进程不在本章保证内；这不是安全沙箱。</text>
+</svg>

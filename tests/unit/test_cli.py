@@ -1,6 +1,9 @@
+import asyncio
 import io
 import json
+from collections.abc import Coroutine
 from pathlib import Path
+from typing import Any, Self
 
 import pytest
 
@@ -10,13 +13,24 @@ from coding_agent.errors import StepLimitExceeded
 from coding_agent.executor import CommandResult, ShellExecutor
 from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
 from coding_agent.review import GitDiffResult
-from coding_agent.tools import ToolContext
+from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 
 
 class FinalModel:
-    def complete(self, request: ModelRequest) -> ModelResponse:
+    async def complete(self, request: ModelRequest) -> ModelResponse:
         return ModelResponse(content="CLI 完成", model=request.model)
+
+
+class ClosableClient:
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exception: object) -> None:
+        self.closed = True
 
 
 def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -120,13 +134,15 @@ def test_write_and_shell_have_independent_opt_ins(
 
 
 def dispatch_tool(
-    registry: object,
+    registry: ToolRegistry,
     name: str,
     arguments: dict[str, object],
-) -> object:
-    return registry.dispatch(
-        ToolCall(id=f"{name}-call", name=name, arguments=json.dumps(arguments)),
-        context=ToolContext(timeout=5.0),
+) -> ToolResult:
+    return asyncio.run(
+        registry.dispatch(
+            ToolCall(id=f"{name}-call", name=name, arguments=json.dumps(arguments)),
+            context=ToolContext(timeout=5.0),
+        )
     )
 
 
@@ -134,13 +150,11 @@ def test_cli_records_failed_shell_result_for_finish(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     executor = ShellExecutor(workspace=tmp_path)
-    monkeypatch.setattr(
-        executor,
-        "execute",
-        lambda command, timeout: CommandResult(
-            exit_code=1, stdout="", stderr="failed", timed_out=False
-        ),
-    )
+
+    async def failed_execute(command: str, *, timeout: float) -> CommandResult:
+        return CommandResult(exit_code=1, stdout="", stderr="failed", timed_out=False)
+
+    monkeypatch.setattr(executor, "execute", failed_execute)
     registry = cli.build_tools(
         executor=executor,
         workspace=Workspace(tmp_path),
@@ -163,13 +177,11 @@ def test_cli_records_successful_shell_result_and_finishes_with_real_diff(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     executor = ShellExecutor(workspace=tmp_path)
-    monkeypatch.setattr(
-        executor,
-        "execute",
-        lambda command, timeout: CommandResult(
-            exit_code=0, stdout="passed", stderr="", timed_out=False
-        ),
-    )
+
+    async def successful_execute(command: str, *, timeout: float) -> CommandResult:
+        return CommandResult(exit_code=0, stdout="passed", stderr="", timed_out=False)
+
+    monkeypatch.setattr(executor, "execute", successful_execute)
 
     class StubDiffProvider:
         def collect(self) -> GitDiffResult:
@@ -247,6 +259,8 @@ def test_cli_prints_only_final_answer_to_stdout(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
     monkeypatch.setattr(
         cli,
         "OpenAICompatibleModel",
@@ -259,6 +273,7 @@ def test_cli_prints_only_final_answer_to_stdout(
     assert exit_code == 0
     assert captured.out == "CLI 完成\n"
     assert captured.err == ""
+    assert client.closed is True
 
 
 def test_runtime_error_uses_stderr_and_nonzero_exit(
@@ -271,13 +286,11 @@ def test_runtime_error_uses_stderr_and_nonzero_exit(
         "OpenAICompatibleModel",
         lambda *, client: FinalModel(),
     )
-    monkeypatch.setattr(
-        cli.Agent,
-        "run",
-        lambda self, task: (_ for _ in ()).throw(
-            StepLimitExceeded("已达到最大步数限制: 8 步")
-        ),
-    )
+
+    async def fail_run(self: cli.Agent, task: str) -> AgentResult:
+        raise StepLimitExceeded("已达到最大步数限制: 8 步")
+
+    monkeypatch.setattr(cli.Agent, "run", fail_run)
 
     exit_code = cli.main(["--prompt", "任务", "--allow-shell"])
     captured = capsys.readouterr()
@@ -325,7 +338,7 @@ def test_cli_passes_budget_overrides_and_current_workspace(
             self.config = config
             created.append(self)
 
-        def run(self, task: str) -> AgentResult:
+        async def run(self, task: str) -> AgentResult:
             self.task = task
             return AgentResult(answer="参数完成", steps=1, messages=())
 
@@ -364,3 +377,110 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     ]
     schema = created[0].tools.definitions[-2].parameters
     assert schema["required"] == ["command"]
+
+
+def test_ctrl_c_returns_130_after_agent_and_client_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+
+    class BlockingAgent:
+        started: asyncio.Event
+        cleaned: asyncio.Event
+
+        def __init__(self, *, model, tools, environment, config) -> None:
+            pass
+
+        async def run(self, task: str) -> AgentResult:
+            type(self).started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                type(self).cleaned.set()
+            raise AssertionError("unreachable")
+
+    monkeypatch.setattr(cli, "Agent", BlockingAgent)
+    real_asyncio_run = asyncio.run
+
+    def interrupting_run(coroutine: Coroutine[Any, Any, int]) -> int:
+        async def interrupt() -> None:
+            BlockingAgent.started = asyncio.Event()
+            BlockingAgent.cleaned = asyncio.Event()
+            task = asyncio.create_task(coroutine)
+            await asyncio.wait_for(BlockingAgent.started.wait(), timeout=1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert BlockingAgent.cleaned.is_set()
+
+        real_asyncio_run(interrupt())
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.asyncio, "run", interrupting_run)
+
+    exit_code = cli.main(["--prompt", "等待取消", "--allow-shell"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 130
+    assert BlockingAgent.cleaned.is_set()
+    assert client.closed is True
+    assert captured.out == ""
+    assert "已取消" in captured.err
+
+
+def test_cancelled_shell_is_not_recorded_as_finish_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+        executor = ShellExecutor(workspace=tmp_path)
+
+        async def blocking_execute(
+            command: str,
+            *,
+            timeout: float,
+        ) -> CommandResult:
+            started.set()
+            await asyncio.Event().wait()
+            raise AssertionError("unreachable")
+
+        monkeypatch.setattr(executor, "execute", blocking_execute)
+        registry = cli.build_tools(
+            executor=executor,
+            workspace=Workspace(tmp_path),
+            allow_shell=True,
+            allow_write=False,
+        )
+        task = asyncio.create_task(
+            registry.dispatch(
+                ToolCall(
+                    id="shell-cancel",
+                    name="shell",
+                    arguments='{"command":"pytest -q"}',
+                ),
+                context=ToolContext(timeout=5.0),
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        finish_result = await registry.dispatch(
+            ToolCall(
+                id="finish-after-cancel",
+                name="finish",
+                arguments=json.dumps(
+                    {"summary": "不应完成", "verification_command": "pytest -q"}
+                ),
+            ),
+            context=ToolContext(timeout=5.0),
+        )
+        error = json.loads(finish_result.content)["error"]
+        assert error["type"] == "verification_required"
+
+    asyncio.run(scenario())

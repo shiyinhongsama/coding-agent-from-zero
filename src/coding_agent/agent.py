@@ -70,7 +70,7 @@ class Agent:
         self._config = config
         self._clock = clock
 
-    def run(self, task: str) -> AgentResult:
+    async def run(self, task: str) -> AgentResult:
         if not task.strip():
             raise ValueError("task 不能为空")
         started = self._clock()
@@ -92,7 +92,7 @@ class Agent:
             if self._remaining(started) <= 0:
                 raise TimeLimitExceeded("Agent 已达到总时间限制")
 
-            response = self._model.complete(
+            response = await self._model.complete(
                 ModelRequest(
                     messages=tuple(messages),
                     model=self._config.model,
@@ -127,7 +127,7 @@ class Agent:
                 remaining = self._remaining(started)
                 if remaining <= 0:
                     raise TimeLimitExceeded("Agent 在工具执行前达到时间限制")
-                result = self._tools.dispatch(
+                result = await self._tools.dispatch(
                     call,
                     context=ToolContext(
                         timeout=min(self._config.command_timeout, remaining)

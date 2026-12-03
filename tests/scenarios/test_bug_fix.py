@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import shlex
@@ -140,7 +141,7 @@ def test_agent_reproduces_failure_fixes_bug_and_finishes_with_real_diff(
     ]
     agent, model = make_agent(tmp_path, responses)
 
-    result = agent.run("复现失败测试并修复除法")
+    result = asyncio.run(agent.run("复现失败测试并修复除法"))
 
     assert result.steps == 6
     assert len(model.requests) == 6
@@ -207,7 +208,7 @@ def test_agent_recovers_from_ambiguous_edit_without_extra_changes(
     ]
     agent, model = make_agent(tmp_path, responses, max_consecutive_errors=3)
 
-    result = agent.run("修复除法；若编辑失败则恢复")
+    result = asyncio.run(agent.run("修复除法；若编辑失败则恢复"))
 
     assert result.steps == 6
     assert len(model.requests) == 6
@@ -241,7 +242,7 @@ def test_finish_without_command_evidence_does_not_terminate(tmp_path: Path) -> N
     ]
     agent, model = make_agent(tmp_path, responses)
 
-    result = agent.run("不运行测试就直接完成")
+    result = asyncio.run(agent.run("不运行测试就直接完成"))
 
     assert result.answer == "无法完成：尚未运行验证命令。"
     assert result.steps == 2

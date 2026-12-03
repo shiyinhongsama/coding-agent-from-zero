@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 
@@ -30,7 +31,7 @@ def _live_settings() -> tuple[str, str, str]:
     return api_key, base_url, model_name
 
 
-def _complete(request_messages: tuple[Message, ...], **overrides: object):
+async def _complete(request_messages: tuple[Message, ...], **overrides: object):
     api_key, base_url, model_name = _live_settings()
     request = ModelRequest(
         messages=request_messages,
@@ -38,17 +39,17 @@ def _complete(request_messages: tuple[Message, ...], **overrides: object):
         max_tokens=256,
         **overrides,
     )
-    with httpx.Client(
+    async with httpx.AsyncClient(
         base_url=base_url,
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=60.0,
     ) as client:
         model = OpenAICompatibleModel(client=client, max_retries=1)
-        return model.complete(request)
+        return await model.complete(request)
 
 
 def test_live_model_returns_normalized_content() -> None:
-    response = _complete((Message(role="user", content="Reply with OK."),))
+    response = asyncio.run(_complete((Message(role="user", content="Reply with OK."),)))
 
     assert response.content.strip()
     assert response.model
@@ -65,18 +66,20 @@ def test_live_model_returns_normalized_tool_call_without_execution() -> None:
             "additionalProperties": False,
         },
     )
-    response = _complete(
-        (
-            Message(
-                role="user",
-                content=(
-                    "Call the shell tool exactly once with a harmless read-only "
-                    "command that prints the current working directory. "
-                    "Do not answer with plain text."
+    response = asyncio.run(
+        _complete(
+            (
+                Message(
+                    role="user",
+                    content=(
+                        "Call the shell tool exactly once with a harmless read-only "
+                        "command that prints the current working directory. "
+                        "Do not answer with plain text."
+                    ),
                 ),
             ),
-        ),
-        tools=(shell,),
+            tools=(shell,),
+        )
     )
 
     assert len(response.tool_calls) == 1

@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -9,9 +10,20 @@ from coding_agent.errors import (
     ModelRequestError,
     ModelResponseError,
 )
-from coding_agent.messages import Message, ModelRequest, ToolCall
+from coding_agent.messages import Message, ModelRequest, ModelResponse, ToolCall
 from coding_agent.model import OpenAICompatibleModel
 from coding_agent.tools import ToolDefinition
+
+
+def complete(
+    model: OpenAICompatibleModel,
+    request: ModelRequest,
+) -> ModelResponse:
+    return asyncio.run(model.complete(request))
+
+
+async def no_sleep(seconds: float) -> None:
+    pass
 
 
 def make_request() -> ModelRequest:
@@ -36,17 +48,17 @@ def success_response(request: httpx.Request) -> httpx.Response:
 def test_complete_normalizes_openai_compatible_response() -> None:
     captured: list[httpx.Request] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         captured.append(request)
         return success_response(request)
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
     model = OpenAICompatibleModel(client=client)
 
-    response = model.complete(make_request())
+    response = complete(model, make_request())
 
     assert response.content == "OK"
     assert response.model == "test-model"
@@ -66,19 +78,19 @@ def test_complete_normalizes_openai_compatible_response() -> None:
 def test_authentication_failure_is_not_retried(status: int) -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(status, json={"error": "secret provider payload"})
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
-    model = OpenAICompatibleModel(client=client, sleep=lambda _: None)
+    model = OpenAICompatibleModel(client=client, sleep=no_sleep)
 
     with pytest.raises(ModelAuthenticationError) as caught:
-        model.complete(make_request())
+        complete(model, make_request())
 
     assert calls == 1
     assert "secret provider payload" not in str(caught.value)
@@ -87,19 +99,19 @@ def test_authentication_failure_is_not_retried(status: int) -> None:
 def test_bad_request_is_not_retried() -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(400, json={"error": "bad request"})
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
-    model = OpenAICompatibleModel(client=client, sleep=lambda _: None)
+    model = OpenAICompatibleModel(client=client, sleep=no_sleep)
 
     with pytest.raises(ModelRequestError, match="HTTP 400"):
-        model.complete(make_request())
+        complete(model, make_request())
 
     assert calls == 1
 
@@ -108,25 +120,28 @@ def test_rate_limit_honors_retry_after_then_succeeds() -> None:
     calls = 0
     sleeps: list[float] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         if calls == 1:
             return httpx.Response(429, headers={"Retry-After": "2.5"})
         return success_response(request)
 
-    client = httpx.Client(
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
     model = OpenAICompatibleModel(
         client=client,
         max_retries=1,
-        sleep=sleeps.append,
+        sleep=record_sleep,
         jitter=lambda: 0.0,
     )
 
-    assert model.complete(make_request()).content == "OK"
+    assert complete(model, make_request()).content == "OK"
     assert calls == 2
     assert sleeps == [2.5]
 
@@ -134,32 +149,32 @@ def test_rate_limit_honors_retry_after_then_succeeds() -> None:
 def test_transport_failure_is_retried() -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         if calls == 1:
             raise httpx.ConnectError("offline", request=request)
         return success_response(request)
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
     model = OpenAICompatibleModel(
         client=client,
         max_retries=1,
-        sleep=lambda _: None,
+        sleep=no_sleep,
         jitter=lambda: 0.0,
     )
 
-    assert model.complete(make_request()).content == "OK"
+    assert complete(model, make_request()).content == "OK"
     assert calls == 2
 
 
 def test_empty_response_is_retried() -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         if calls == 1:
@@ -169,37 +184,37 @@ def test_empty_response_is_retried() -> None:
             )
         return success_response(request)
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
     model = OpenAICompatibleModel(
         client=client,
         max_retries=1,
-        sleep=lambda _: None,
+        sleep=no_sleep,
         jitter=lambda: 0.0,
     )
 
-    assert model.complete(make_request()).content == "OK"
+    assert complete(model, make_request()).content == "OK"
     assert calls == 2
 
 
 def test_malformed_response_is_not_retried() -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(200, content=b"not-json")
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
-    model = OpenAICompatibleModel(client=client, sleep=lambda _: None)
+    model = OpenAICompatibleModel(client=client, sleep=no_sleep)
 
     with pytest.raises(ModelResponseError, match="JSON"):
-        model.complete(make_request())
+        complete(model, make_request())
 
     assert calls == 1
 
@@ -207,24 +222,24 @@ def test_malformed_response_is_not_retried() -> None:
 def test_retry_budget_is_bounded_and_error_hides_response_body() -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(500, text="private provider diagnostics")
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
     model = OpenAICompatibleModel(
         client=client,
         max_retries=1,
-        sleep=lambda _: None,
+        sleep=no_sleep,
         jitter=lambda: 0.0,
     )
 
     with pytest.raises(ModelError) as caught:
-        model.complete(make_request())
+        complete(model, make_request())
 
     assert calls == 2
     assert "private provider diagnostics" not in str(caught.value)
@@ -233,11 +248,11 @@ def test_retry_budget_is_bounded_and_error_hides_response_body() -> None:
 def test_complete_encodes_tool_definitions_and_message_links() -> None:
     captured: list[httpx.Request] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         captured.append(request)
         return success_response(request)
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
@@ -258,7 +273,7 @@ def test_complete_encodes_tool_definitions_and_message_links() -> None:
         ),
     )
 
-    model.complete(request)
+    complete(model, request)
 
     payload = json.loads(captured[0].content)
     assert payload["messages"] == [
@@ -291,7 +306,7 @@ def test_complete_encodes_tool_definitions_and_message_links() -> None:
 
 
 def test_complete_decodes_tool_call_with_null_content() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
             json={
@@ -317,11 +332,11 @@ def test_complete_decodes_tool_call_with_null_content() -> None:
             },
         )
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
-    response = OpenAICompatibleModel(client=client).complete(make_request())
+    response = complete(OpenAICompatibleModel(client=client), make_request())
 
     assert response.content == ""
     assert response.tool_calls == (
@@ -347,7 +362,7 @@ def test_complete_decodes_tool_call_with_null_content() -> None:
 def test_malformed_tool_calls_are_not_retried(tool_calls: list[object]) -> None:
     calls = 0
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(
@@ -359,11 +374,77 @@ def test_malformed_tool_calls_are_not_retried(tool_calls: list[object]) -> None:
             },
         )
 
-    client = httpx.Client(
+    client = httpx.AsyncClient(
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
-    model = OpenAICompatibleModel(client=client, sleep=lambda _: None)
+    model = OpenAICompatibleModel(client=client, sleep=no_sleep)
     with pytest.raises(ModelResponseError):
-        model.complete(make_request())
+        complete(model, make_request())
     assert calls == 1
+
+
+def test_cancelling_in_flight_request_propagates_without_retry() -> None:
+    async def scenario() -> None:
+        request_started = asyncio.Event()
+        release_request = asyncio.Event()
+        calls = 0
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            request_started.set()
+            await release_request.wait()
+            return success_response(request)
+
+        async with httpx.AsyncClient(
+            base_url="https://example.test/v1/",
+            transport=httpx.MockTransport(handler),
+        ) as client:
+            model = OpenAICompatibleModel(client=client, max_retries=3)
+            task = asyncio.create_task(model.complete(make_request()))
+            await asyncio.wait_for(request_started.wait(), timeout=1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        assert calls == 1
+
+    asyncio.run(scenario())
+
+
+def test_cancelling_retry_sleep_does_not_issue_second_request() -> None:
+    async def scenario() -> None:
+        sleep_started = asyncio.Event()
+        release_sleep = asyncio.Event()
+        calls = 0
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            return httpx.Response(429, headers={"Retry-After": "10"})
+
+        async def sleep(seconds: float) -> None:
+            assert seconds == 10.0
+            sleep_started.set()
+            await release_sleep.wait()
+
+        async with httpx.AsyncClient(
+            base_url="https://example.test/v1/",
+            transport=httpx.MockTransport(handler),
+        ) as client:
+            model = OpenAICompatibleModel(
+                client=client,
+                max_retries=3,
+                sleep=sleep,
+                jitter=lambda: 0.0,
+            )
+            task = asyncio.create_task(model.complete(make_request()))
+            await asyncio.wait_for(sleep_started.wait(), timeout=1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        assert calls == 1
+
+    asyncio.run(scenario())

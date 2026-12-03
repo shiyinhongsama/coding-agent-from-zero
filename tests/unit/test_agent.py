@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from collections.abc import Callable, Iterable
@@ -14,7 +15,7 @@ from coding_agent.errors import (
 )
 from coding_agent.executor import CommandResult, format_observation
 from coding_agent.file_tools import register_file_tools
-from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 from conftest import FakeModel
@@ -28,7 +29,7 @@ class StubExecutor:
         self.commands: list[str] = []
         self.timeouts: list[float] = []
 
-    def execute(self, command: str, *, timeout: float) -> CommandResult:
+    async def execute(self, command: str, *, timeout: float) -> CommandResult:
         self.commands.append(command)
         self.timeouts.append(timeout)
         if not self._results:
@@ -82,8 +83,10 @@ def config(**overrides: object) -> AgentConfig:
 def registry_for(executor: StubExecutor) -> ToolRegistry:
     registry = ToolRegistry()
 
-    def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
-        result = executor.execute(str(arguments["command"]), timeout=context.timeout)
+    async def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+        result = await executor.execute(
+            str(arguments["command"]), timeout=context.timeout
+        )
         return ToolResult(
             content=format_observation(result),
             is_error=result.timed_out or result.exit_code != 0,
@@ -124,7 +127,7 @@ def make_agent(
 def test_tool_observation_then_final_answer() -> None:
     model = FakeModel([tool_response(shell_call("pwd")), response("目录已查看。")])
     executor = StubExecutor([success("/tmp/test\n")])
-    result = make_agent(model, executor).run("查看当前目录")
+    result = asyncio.run(make_agent(model, executor).run("查看当前目录"))
 
     assert result.answer == "目录已查看。"
     assert result.steps == 2
@@ -146,7 +149,7 @@ def test_tool_observation_then_final_answer() -> None:
 def test_final_answer_does_not_execute_shell() -> None:
     model = FakeModel([response("直接回答")])
     executor = StubExecutor()
-    result = make_agent(model, executor).run("回答问题")
+    result = asyncio.run(make_agent(model, executor).run("回答问题"))
 
     assert result.answer == "直接回答"
     assert result.steps == 1
@@ -161,7 +164,7 @@ def test_multiple_calls_run_in_order_and_keep_result_ids() -> None:
         ]
     )
     executor = StubExecutor([success("one"), success("two")])
-    result = make_agent(model, executor).run("依次执行")
+    result = asyncio.run(make_agent(model, executor).run("依次执行"))
 
     assert executor.commands == ["first", "second"]
     tool_messages = result.messages[3:5]
@@ -177,7 +180,7 @@ def test_unknown_tool_is_feedback_and_never_calls_executor() -> None:
         ]
     )
     executor = StubExecutor()
-    result = make_agent(model, executor).run("未知工具")
+    result = asyncio.run(make_agent(model, executor).run("未知工具"))
 
     assert result.answer == "已报告未知工具"
     assert executor.commands == []
@@ -195,7 +198,7 @@ def test_invalid_arguments_are_feedback_and_never_call_executor() -> None:
         ]
     )
     executor = StubExecutor()
-    result = make_agent(model, executor).run("非法参数")
+    result = asyncio.run(make_agent(model, executor).run("非法参数"))
 
     assert result.answer == "参数已修正"
     assert executor.commands == []
@@ -205,7 +208,7 @@ def test_invalid_arguments_are_feedback_and_never_call_executor() -> None:
 def test_empty_response_is_fed_back_and_can_recover() -> None:
     model = FakeModel([response(""), response("恢复完成")])
     executor = StubExecutor()
-    result = make_agent(model, executor).run("测试恢复")
+    result = asyncio.run(make_agent(model, executor).run("测试恢复"))
 
     assert result.answer == "恢复完成"
     assert result.steps == 2
@@ -217,7 +220,7 @@ def test_repeated_empty_responses_hit_limit() -> None:
     agent = make_agent(model, StubExecutor(), max_consecutive_errors=2)
 
     with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
-        agent.run("无法恢复")
+        asyncio.run(agent.run("无法恢复"))
 
 
 def test_repeated_nonzero_commands_hit_limit() -> None:
@@ -228,7 +231,7 @@ def test_repeated_nonzero_commands_hit_limit() -> None:
     agent = make_agent(model, executor)
 
     with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
-        agent.run("失败命令")
+        asyncio.run(agent.run("失败命令"))
 
 
 def test_successful_command_resets_consecutive_errors() -> None:
@@ -243,7 +246,7 @@ def test_successful_command_resets_consecutive_errors() -> None:
     executor = StubExecutor([failure(), success(), failure()])
     agent = make_agent(model, executor)
 
-    result = agent.run("重置错误计数")
+    result = asyncio.run(agent.run("重置错误计数"))
 
     assert result.answer == "恢复"
     assert result.steps == 4
@@ -257,7 +260,7 @@ def test_any_failed_result_marks_whole_step_as_failed() -> None:
     executor = StubExecutor([success(), failure(), success(), failure()])
 
     with pytest.raises(ConsecutiveErrorLimitExceeded, match="连续错误"):
-        make_agent(FakeModel(responses), executor).run("统计失败步骤")
+        asyncio.run(make_agent(FakeModel(responses), executor).run("统计失败步骤"))
     assert executor.commands == ["ok-1", "bad-1", "ok-2", "bad-2"]
 
 
@@ -267,7 +270,7 @@ def test_step_limit_is_enforced() -> None:
     agent = make_agent(model, executor, max_steps=1)
 
     with pytest.raises(StepLimitExceeded, match="1 步"):
-        agent.run("需要另一步")
+        asyncio.run(agent.run("需要另一步"))
 
 
 def test_time_limit_is_checked_before_model_call() -> None:
@@ -276,7 +279,7 @@ def test_time_limit_is_checked_before_model_call() -> None:
     agent = make_agent(model, StubExecutor(), clock=lambda: next(ticks))
 
     with pytest.raises(TimeLimitExceeded, match="时间"):
-        agent.run("超时")
+        asyncio.run(agent.run("超时"))
     assert model.requests == []
 
 
@@ -293,7 +296,7 @@ def test_command_timeout_uses_remaining_budget() -> None:
     )
 
     with pytest.raises(TimeLimitExceeded):
-        agent.run("只剩十秒")
+        asyncio.run(agent.run("只剩十秒"))
 
     assert executor.timeouts == [10.0]
 
@@ -303,7 +306,7 @@ def test_model_failure_is_not_silently_swallowed() -> None:
     agent = make_agent(model, StubExecutor())
 
     with pytest.raises(ModelError, match="offline"):
-        agent.run("网络失败")
+        asyncio.run(agent.run("网络失败"))
 
 
 def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
@@ -336,7 +339,7 @@ def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
         config=config(),
     )
 
-    result = agent.run("阅读 example.py 并定位 needle")
+    result = asyncio.run(agent.run("阅读 example.py 并定位 needle"))
 
     assert result.answer == "example.py 第 1 行包含 needle。"
     assert result.steps == 2
@@ -404,7 +407,7 @@ def test_agent_reads_edits_and_rereads_without_shell(tmp_path: Path) -> None:
         config=config(),
     )
 
-    result = agent.run("把 value 改为 2 并确认")
+    result = asyncio.run(agent.run("把 value 改为 2 并确认"))
 
     assert result.answer == "已将 value 改为 2，并重读确认。"
     assert result.steps == 4
@@ -458,7 +461,7 @@ def test_agent_unread_overwrite_is_feedback_without_side_effects(
         ]
     )
 
-    result = write_agent(model, tmp_path).run("覆盖 a.txt")
+    result = asyncio.run(write_agent(model, tmp_path).run("覆盖 a.txt"))
 
     observation = json.loads(result.messages[3].content)
     assert result.messages[3].role == "tool"
@@ -490,7 +493,7 @@ def test_agent_ambiguous_edit_is_feedback_without_side_effects(
         ]
     )
 
-    result = write_agent(model, tmp_path).run("把 alpha 改为 x")
+    result = asyncio.run(write_agent(model, tmp_path).run("把 alpha 改为 x"))
 
     observations = [
         json.loads(message.content)
@@ -528,12 +531,14 @@ def test_terminal_tool_appends_observation_and_stops_without_extra_call() -> Non
         [tool_response(ToolCall(id="finish-call", name="finish", arguments="{}"))]
     )
 
-    result = Agent(
-        model=model,
-        tools=registry,
-        environment="test",
-        config=config(),
-    ).run("修复 Bug")
+    result = asyncio.run(
+        Agent(
+            model=model,
+            tools=registry,
+            environment="test",
+            config=config(),
+        ).run("修复 Bug")
+    )
 
     assert result.answer == "修复完成"
     assert result.steps == 1
@@ -562,12 +567,14 @@ def test_terminal_tool_must_be_the_only_call_in_model_response() -> None:
             response("已修正"),
         ]
     )
-    result = Agent(
-        model=model,
-        tools=registry,
-        environment="test",
-        config=config(),
-    ).run("执行任务并完成")
+    result = asyncio.run(
+        Agent(
+            model=model,
+            tools=registry,
+            environment="test",
+            config=config(),
+        ).run("执行任务并完成")
+    )
 
     assert executor.commands == ["pwd"]
     assert result.answer == "已修正"
@@ -580,3 +587,79 @@ def test_terminal_tool_must_be_the_only_call_in_model_response() -> None:
     assert len(finish_messages) == 1
     error = json.loads(finish_messages[0].content)["error"]
     assert error["type"] == "invalid_finish"
+
+
+def test_agent_cancellation_during_model_call_does_not_retry() -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+
+        class BlockingModel:
+            def __init__(self) -> None:
+                self.requests: list[ModelRequest] = []
+
+            async def complete(self, request: ModelRequest) -> ModelResponse:
+                self.requests.append(request)
+                started.set()
+                await asyncio.Event().wait()
+                raise AssertionError("unreachable")
+
+        model = BlockingModel()
+        agent = Agent(
+            model=model,
+            tools=ToolRegistry(),
+            environment="test",
+            config=config(),
+        )
+        task = asyncio.create_task(agent.run("等待模型"))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(model.requests) == 1
+
+    asyncio.run(scenario())
+
+
+def test_agent_cancellation_during_tool_finishes_handler_and_stops() -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+        cleaned = asyncio.Event()
+        registry = ToolRegistry()
+
+        async def blocking_tool(
+            arguments: dict[str, object],
+            context: ToolContext,
+        ) -> ToolResult:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+            return ToolResult(content="unreachable")
+
+        registry.register(
+            ToolDefinition(
+                name="blocking",
+                description="Block until cancelled",
+                parameters={"type": "object", "additionalProperties": False},
+            ),
+            blocking_tool,
+        )
+        model = FakeModel(
+            [tool_response(ToolCall(id="block-1", name="blocking", arguments="{}"))]
+        )
+        agent = Agent(
+            model=model,
+            tools=registry,
+            environment="test",
+            config=config(),
+        )
+        task = asyncio.create_task(agent.run("执行可取消工具"))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert cleaned.is_set()
+        assert len(model.requests) == 1
+
+    asyncio.run(scenario())

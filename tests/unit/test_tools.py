@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -28,6 +29,10 @@ def context() -> ToolContext:
     return ToolContext(timeout=5.0)
 
 
+def dispatch(registry: ToolRegistry, call: ToolCall) -> ToolResult:
+    return asyncio.run(registry.dispatch(call, context=context()))
+
+
 def test_registry_defines_and_dispatches_valid_call() -> None:
     registry = ToolRegistry()
     observed: list[tuple[dict[str, object], float]] = []
@@ -37,9 +42,9 @@ def test_registry_defines_and_dispatches_valid_call() -> None:
         return ToolResult(content="ok")
 
     registry.register(definition(), handler)
-    result = registry.dispatch(
+    result = dispatch(
+        registry,
         ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
-        context=context(),
     )
 
     assert result == ToolResult(content="ok")
@@ -82,9 +87,9 @@ def test_invalid_call_never_runs_handler(
         lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
     )
 
-    result = registry.dispatch(
+    result = dispatch(
+        registry,
         ToolCall(id="call-1", name=name, arguments=arguments),
-        context=context(),
     )
 
     assert result.is_error is True
@@ -95,9 +100,9 @@ def test_invalid_call_never_runs_handler(
 def test_error_content_is_json_for_consistent_tool_feedback() -> None:
     registry = ToolRegistry()
     registry.register(definition(), lambda arguments, context: ToolResult("unused"))
-    result = registry.dispatch(
+    result = dispatch(
+        registry,
         ToolCall(id="call-1", name="shell", arguments="{}"),
-        context=context(),
     )
     payload = json.loads(result.content)
     assert payload["error"]["type"] == "invalid_arguments"
@@ -112,3 +117,51 @@ def test_terminal_result_must_be_non_empty_and_successful() -> None:
 
     with pytest.raises(ValueError, match="错误"):
         ToolResult(content="bad", is_error=True, final_answer="不能终止")
+
+
+def test_registry_awaits_async_handler_and_propagates_cancellation() -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+        cleaned = asyncio.Event()
+        registry = ToolRegistry()
+
+        async def handler(
+            arguments: dict[str, object],
+            context: ToolContext,
+        ) -> ToolResult:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+            return ToolResult(content="unreachable")
+
+        registry.register(definition(), handler)
+        task = asyncio.create_task(
+            registry.dispatch(
+                ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+                context=context(),
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert cleaned.is_set()
+
+    asyncio.run(scenario())
+
+
+def test_registry_dispatch_is_awaitable_for_sync_handler() -> None:
+    registry = ToolRegistry()
+    registry.register(
+        definition(),
+        lambda arguments, context: ToolResult(content="sync-ok"),
+    )
+
+    result = dispatch(
+        registry,
+        ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+    )
+
+    assert result == ToolResult(content="sync-ok")

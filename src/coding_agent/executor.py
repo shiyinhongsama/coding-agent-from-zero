@@ -1,5 +1,8 @@
+import asyncio
+import contextlib
 import os
 import platform
+import signal
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +27,7 @@ class Executor(Protocol):
     @property
     def description(self) -> str: ...
 
-    def execute(self, command: str, *, timeout: float) -> CommandResult: ...
+    async def execute(self, command: str, *, timeout: float) -> CommandResult: ...
 
 
 class ShellExecutor:
@@ -42,39 +45,59 @@ class ShellExecutor:
         shell = "PowerShell" if os.name == "nt" else "POSIX /bin/sh"
         return f"OS={platform.system()}; shell={shell}; workspace={self._workspace}"
 
-    def execute(self, command: str, *, timeout: float) -> CommandResult:
+    async def execute(self, command: str, *, timeout: float) -> CommandResult:
         if not command.strip():
             raise ValueError("command 不能为空")
         if timeout <= 0:
             raise ValueError("timeout 必须大于 0")
 
-        argv = self._argv(command)
+        kwargs: dict[str, object] = {
+            "cwd": self._workspace,
+            "env": self._child_environment(),
+            "stdin": asyncio.subprocess.DEVNULL,
+            "stdout": asyncio.subprocess.PIPE,
+            "stderr": asyncio.subprocess.PIPE,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            kwargs["start_new_session"] = True
+
         try:
-            completed = subprocess.run(
-                argv,
-                cwd=self._workspace,
-                env=self._child_environment(),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            return self._result(
-                exit_code=None,
-                stdout=self._coerce_output(exc.stdout),
-                stderr=self._coerce_output(exc.stderr),
-                timed_out=True,
+            process = await asyncio.create_subprocess_exec(
+                *self._argv(command), **kwargs
             )
         except OSError as exc:
             raise ExecutorError(f"无法启动 Shell 子进程: {exc}") from exc
 
+        # Keep collecting output when wait_for times out or this task is cancelled.
+        communication = asyncio.create_task(process.communicate())
+        try:
+            stdout_bytes, stderr_bytes = await asyncio.wait_for(
+                asyncio.shield(communication),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            await self._terminate_process_tree(process)
+            stdout_bytes, stderr_bytes = await communication
+            return self._result(
+                exit_code=None,
+                stdout=self._decode_output(stdout_bytes),
+                stderr=self._decode_output(stderr_bytes),
+                timed_out=True,
+            )
+        except asyncio.CancelledError as cancellation:
+            try:
+                await self._terminate_process_tree(process)
+                await communication
+            except Exception as cleanup_error:
+                cancellation.add_note(f"Shell 进程清理失败: {cleanup_error}")
+            raise
+
         return self._result(
-            exit_code=completed.returncode,
-            stdout=completed.stdout,
-            stderr=completed.stderr,
+            exit_code=process.returncode,
+            stdout=self._decode_output(stdout_bytes),
+            stderr=self._decode_output(stderr_bytes),
             timed_out=False,
         )
 
@@ -110,6 +133,75 @@ class ShellExecutor:
         environment["PYTHONIOENCODING"] = "utf-8"
         return environment
 
+    @staticmethod
+    def _decode_output(value: bytes) -> str:
+        decoded = value.decode("utf-8", errors="replace")
+        return decoded.replace("\r\n", "\n").replace("\r", "\n")
+
+    async def _terminate_process_tree(
+        self,
+        process: asyncio.subprocess.Process,
+    ) -> None:
+        if os.name == "nt":
+            await self._terminate_windows_tree(process)
+            return
+
+        # start_new_session makes the direct child's PID its process group ID.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+
+        await asyncio.sleep(0.2)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+
+        try:
+            await asyncio.wait_for(process.wait(), timeout=5)
+        except TimeoutError as exc:
+            raise ExecutorError(
+                f"Shell 子进程在 SIGKILL 后仍未退出: PID {process.pid}"
+            ) from exc
+
+    async def _terminate_windows_tree(
+        self,
+        process: asyncio.subprocess.Process,
+    ) -> None:
+        try:
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/PID",
+                str(process.pid),
+                "/T",
+                "/F",
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise ExecutorError(f"无法启动 taskkill: {exc}") from exc
+
+        try:
+            stdout, stderr = await asyncio.wait_for(killer.communicate(), timeout=5)
+        except TimeoutError as exc:
+            killer.kill()
+            await killer.communicate()
+            raise ExecutorError("taskkill 执行超时") from exc
+
+        # 128 means the target disappeared between the failure and cleanup.
+        if killer.returncode not in {0, 128}:
+            diagnostic = (stderr or stdout).decode("utf-8", errors="replace").strip()
+            raise ExecutorError(
+                f"taskkill 清理失败: exit_code={killer.returncode}; {diagnostic}"
+            )
+
+        try:
+            await asyncio.wait_for(process.wait(), timeout=5)
+        except TimeoutError as exc:
+            raise ExecutorError(
+                f"Shell 子进程在 taskkill 后仍未退出: PID {process.pid}"
+            ) from exc
+
     def _result(
         self,
         *,
@@ -135,14 +227,6 @@ class ShellExecutor:
         if len(value) <= self._max_output_chars:
             return value, False
         return value[: self._max_output_chars], True
-
-    @staticmethod
-    def _coerce_output(value: str | bytes | None) -> str:
-        if value is None:
-            return ""
-        if isinstance(value, bytes):
-            return value.decode("utf-8", errors="replace")
-        return value
 
 
 def format_observation(result: CommandResult) -> str:

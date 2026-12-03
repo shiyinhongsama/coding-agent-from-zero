@@ -40,9 +40,13 @@
 - [第 8 章：安全写入与精确编辑](foundations/08-safe-write-and-edit.md)
 - [第 9 章：复现失败测试，完成第一次 Bug 修复](foundations/09-bug-fix-workflow.md)
 
+### 第三部分：可恢复的持久内核（M3）
+
+- [第 10 章：异步化、取消与进程清理](foundations/10-async-cancellation.md)
+
 ## 后续章节
 
-- 第 10 章：异步化、取消与进程清理（M3，尚未开始）。
+- 第 11 章：事件协议——分离运行事实与模型消息（尚未开始）。
 
 ## 本地阅读
 

@@ -8,7 +8,7 @@ class FakeModel:
         self._responses = list(responses)
         self.requests: list[ModelRequest] = []
 
-    def complete(self, request: ModelRequest) -> ModelResponse:
+    async def complete(self, request: ModelRequest) -> ModelResponse:
         self.requests.append(request)
         if not self._responses:
             raise AssertionError("FakeModel 没有剩余响应")

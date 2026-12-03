@@ -6,12 +6,12 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收（第 9 章本地完成）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 10 章本地完成，尚未发布）**。当前包括：
 
 - 无框架、可连接真实 OpenAI-compatible 服务的最小开篇示例
-- OpenAI-compatible 模型适配器、统一消息、错误分类和有限重试
+- 基于 `httpx.AsyncClient` 的 OpenAI-compatible 模型适配器、统一消息、错误分类和可取消的有限重试
 - 原生 Tool Calling、供应商无关的 ToolCall 和 tool 结果消息
-- ToolRegistry、JSON Schema 执行前校验、参数错误反馈和顺序多调用
+- 异步 ToolRegistry，兼容同步与异步 handler，保留 JSON Schema 执行前校验、参数错误反馈和顺序多调用
 - Workspace 相对路径边界、真实路径与符号链接逃逸检查
 - `list_files`、`read_file`、`search_text` 三个结构化只读工具
 - `write_file`、`edit_file` 两个显式授权的结构化写工具
@@ -21,17 +21,21 @@
 - 严格 UTF-8、确定性遍历、文件大小、扫描数量和输出截断预算
 - 默认只读 CLI；`--allow-write` 与 `--allow-shell` 分别控制写工具和 Shell，互不隐含
 - 前序章节使用过的最小 Bash 动作协议与解析器（当前主循环不再使用）
-- 跨平台 ShellExecutor、超时、环境白名单和输出截断
-- 带步数、总时间和连续错误限制的 Agent 循环
+- 原生异步 ShellExecutor、环境白名单、输出截断，以及超时／主动取消共用的受管进程树清理
+- POSIX 进程组 SIGTERM／SIGKILL 与 Windows `taskkill /T /F` 两条清理路径；普通进程树清理不等于安全沙箱
+- 带步数、总时间和连续错误限制的异步 Agent 循环；取消不进入连续错误或额外模型重试
+- CLI 使用一次 `asyncio.run()` 管理资源生命周期，Ctrl+C 契约映射为退出码 130
 - 通用 `ToolResult.final_answer` 终止通道，终止后不再多调用一次模型
-- `CommandJournal` 保存原始命令与真实执行结果，`FinishTool` 只接受同命令最近一次成功且未超时的证据
+- `CommandJournal` 保存原始命令与真实执行结果；取消不伪造命令证据，`FinishTool` 只接受同命令最近一次成功且未超时的证据
 - `GitDiffProvider` 通过固定 argv 收集真实 tracked diff，并提供超时、错误和截断元数据
 - Fake Model 驱动真实文件编辑、pytest 和 Git 的临时仓库 Bug 修复综合场景
-- 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试
+- 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试，包括真实父子进程清理
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 9 章验证记录：本地离线筛选运行结果为 **185 项通过、5 项跳过、2 项取消选择**；默认全量为 **185 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过，`python -m coding_agent --help` 已验证两个授权参数独立。`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口在这台开发机仍被既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
+第 10 章验证记录：本地离线筛选运行结果为 **195 项通过、5 项跳过、2 项取消选择**；默认全量为 **195 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。Windows 本机真实 Shell → Python 父进程 → Python 孙进程测试已验证超时和主动取消均无父子进程遗留。POSIX 分支、本机 console 入口、真实模型、真实终端 Ctrl+C、本章 CI 与 Pages 均未验证；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断。`ruff check .`、`ruff format --check .` 和 `python -m coding_agent --help` 均已通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。
+
+第 9 章历史验证记录：本地离线筛选运行结果为 **185 项通过、5 项跳过、2 项取消选择**；默认全量为 **185 项通过、7 项跳过**。5 项 Workspace 跳过均因当前 Windows 用户缺少创建符号链接的权限（`WinError 1314`），其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。`ruff check .` 和 `ruff format --check .` 均已通过，`python -m coding_agent --help` 已验证两个授权参数独立。`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口在这台开发机仍被既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
 
 第 8 章历史验证记录：2026-12-02 曾使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 `live` 测试；另在临时工作区使用真实 `Agent` 和 `ToolRegistry` 完成 `read_file → edit_file → read_file`，共 4 步，未注册 Shell，重读与最终字节均确认修改成功，临时工作区已清理。该章提交 `01f5754` 的 CI 运行 `46911274275` 已在 Ubuntu 和 Windows 全部步骤通过；Publish book 运行 `46911274063` 的构建与 Pages 部署均成功，线上主页的作者清单、创作缘起、第 8 章导航、本章正文和两张 SVG 均已核对。这些记录不是第 9 章验证。
 
@@ -56,8 +60,9 @@
 7. [Workspace 与仓库阅读工具](book/foundations/07-workspace-and-read-tools.md)
 8. [安全写入与精确编辑](book/foundations/08-safe-write-and-edit.md)
 9. [复现失败测试，完成第一次 Bug 修复](book/foundations/09-bug-fix-workflow.md)
+10. [异步化、取消与进程清理](book/foundations/10-async-cancellation.md)
 
-第 10 章将处理同步阻塞下的异步化、取消与进程清理，开始 M3 的可恢复持久内核。
+第 11 章将引入事件协议，分离运行事实与模型消息；M3 的会话、权限、隔离与恢复能力尚未实现。
 
 ## 本地阅读
 

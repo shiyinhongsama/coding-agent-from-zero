@@ -1,6 +1,6 @@
+import asyncio
 import random
-import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, NoReturn, Protocol
 
 import httpx
@@ -23,7 +23,7 @@ _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
 class Model(Protocol):
-    def complete(self, request: ModelRequest) -> ModelResponse: ...
+    async def complete(self, request: ModelRequest) -> ModelResponse: ...
 
 
 class _EmptyResponseError(Exception):
@@ -34,9 +34,9 @@ class OpenAICompatibleModel:
     def __init__(
         self,
         *,
-        client: httpx.Client,
+        client: httpx.AsyncClient,
         max_retries: int = 2,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         jitter: Callable[[], float] = random.random,
     ) -> None:
         if max_retries < 0:
@@ -46,7 +46,7 @@ class OpenAICompatibleModel:
         self._sleep = sleep
         self._jitter = jitter
 
-    def complete(self, request: ModelRequest) -> ModelResponse:
+    async def complete(self, request: ModelRequest) -> ModelResponse:
         payload: dict[str, Any] = {
             "model": request.model,
             "messages": [self._encode_message(message) for message in request.messages],
@@ -67,13 +67,13 @@ class OpenAICompatibleModel:
 
         for attempt in range(self._max_retries + 1):
             try:
-                response = self._client.post("chat/completions", json=payload)
+                response = await self._client.post("chat/completions", json=payload)
             except httpx.TransportError as exc:
                 if attempt == self._max_retries:
                     raise ModelError(
                         f"模型网络请求在 {attempt + 1} 次尝试后失败"
                     ) from exc
-                self._sleep(self._backoff(attempt, response_headers=None))
+                await self._sleep(self._backoff(attempt, response_headers=None))
                 continue
 
             if response.status_code == 200:
@@ -82,13 +82,13 @@ class OpenAICompatibleModel:
                 except _EmptyResponseError as exc:
                     if attempt == self._max_retries:
                         raise ModelResponseError("模型持续返回空响应") from exc
-                    self._sleep(self._backoff(attempt, response.headers))
+                    await self._sleep(self._backoff(attempt, response.headers))
                     continue
 
             if response.status_code in _RETRYABLE_STATUS:
                 if attempt == self._max_retries:
                     raise ModelError(f"模型服务持续不可用: HTTP {response.status_code}")
-                self._sleep(self._backoff(attempt, response.headers))
+                await self._sleep(self._backoff(attempt, response.headers))
                 continue
 
             self._raise_non_retryable(response.status_code)

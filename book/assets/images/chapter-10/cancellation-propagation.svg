@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">取消从调用者传播到模型或工具，再在清理后返回</title>
+  <desc id="desc">调用者取消 Agent 任务，取消在当前 await 边界进入模型请求、重试等待或异步工具。Shell 等资源持有者先清理，随后继续抛出 CancelledError，CLI 最后返回退出码 130。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#315b7d"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#b84a4a"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f9fc; }
+      .panel { fill: #ffffff; stroke: #d5dee8; stroke-width: 2; }
+      .head { fill: #e8f0f7; stroke: #315b7d; stroke-width: 2; }
+      .head-cleanup { fill: #fff1dc; stroke: #b87522; stroke-width: 2; }
+      .title { font: 700 28px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #18324a; }
+      .label { font: 700 20px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #18324a; }
+      .text { font: 17px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #243b50; }
+      .small { font: 15px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #496176; }
+      .life { stroke: #a9b8c7; stroke-width: 2; stroke-dasharray: 7 7; }
+      .call { stroke: #315b7d; stroke-width: 2.5; marker-end: url(#arrow); }
+      .cancel { stroke: #b84a4a; stroke-width: 3; marker-end: url(#arrow-red); }
+      .clean { stroke: #b87522; stroke-width: 3; marker-end: url(#arrow); }
+      .note { fill: #edf7f1; stroke: #72a584; stroke-width: 2; }
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="760" rx="22"/>
+  <text class="title" x="600" y="48" text-anchor="middle">取消传播：先收尾，再把控制流交给调用者</text>
+
+  <rect class="head" x="55" y="82" width="210" height="58" rx="12"/>
+  <rect class="head" x="330" y="82" width="210" height="58" rx="12"/>
+  <rect class="head" x="605" y="82" width="250" height="58" rx="12"/>
+  <rect class="head-cleanup" x="930" y="82" width="210" height="58" rx="12"/>
+  <text class="label" x="160" y="119" text-anchor="middle">调用者 / CLI</text>
+  <text class="label" x="435" y="119" text-anchor="middle">Agent Task</text>
+  <text class="label" x="730" y="119" text-anchor="middle">Model / Tool</text>
+  <text class="label" x="1035" y="119" text-anchor="middle">资源清理</text>
+
+  <line class="life" x1="160" y1="140" x2="160" y2="630"/>
+  <line class="life" x1="435" y1="140" x2="435" y2="630"/>
+  <line class="life" x1="730" y1="140" x2="730" y2="630"/>
+  <line class="life" x1="1035" y1="140" x2="1035" y2="630"/>
+
+  <line class="call" x1="160" y1="190" x2="425" y2="190"/>
+  <text class="text" x="292" y="176" text-anchor="middle">asyncio.run(agent.run(...))</text>
+
+  <line class="call" x1="435" y1="250" x2="720" y2="250"/>
+  <text class="text" x="578" y="236" text-anchor="middle">await 请求 / 退避 / 工具</text>
+
+  <line class="cancel" x1="160" y1="320" x2="425" y2="320"/>
+  <text class="text" x="292" y="306" text-anchor="middle" fill="#b84a4a">task.cancel() / Ctrl+C</text>
+  <text class="small" x="160" y="349" text-anchor="start">取消的是 Task，不是直接杀线程</text>
+
+  <line class="cancel" x1="435" y1="395" x2="720" y2="395"/>
+  <text class="text" x="578" y="381" text-anchor="middle">当前 await 收到 CancelledError</text>
+
+  <line class="clean" x1="730" y1="465" x2="1025" y2="465"/>
+  <text class="text" x="878" y="451" text-anchor="middle">资源持有者收尾</text>
+  <text class="small" x="878" y="490" text-anchor="middle">关闭客户端 / 终止受管进程树</text>
+  <text class="small" x="878" y="514" text-anchor="middle">收集剩余输出 / 恢复取消传播</text>
+
+  <line class="cancel" x1="1025" y1="565" x2="445" y2="565"/>
+  <text class="text" x="735" y="551" text-anchor="middle">清理后重新抛出 CancelledError</text>
+  <line class="cancel" x1="435" y1="620" x2="170" y2="620"/>
+  <text class="text" x="302" y="606" text-anchor="middle">asyncio.run 完成收尾</text>
+  <text class="small" x="302" y="649" text-anchor="middle">CLI：stderr 诊断，退出码 130</text>
+
+  <rect class="note" x="85" y="681" width="1030" height="52" rx="12"/>
+  <text class="text" x="600" y="714" text-anchor="middle">同步 handler 没有 await 边界：只能在调用前或返回后取消；取消也不会撤销已经发生的文件副作用。</text>
+</svg>
