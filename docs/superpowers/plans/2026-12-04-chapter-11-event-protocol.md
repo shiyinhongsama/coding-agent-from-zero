@@ -1520,3 +1520,4 @@ git commit -m "Add chapter 11 event protocol"
 - CI 运行 `47155149207`：Ubuntu 第 1 次尝试全部通过；Windows 第 1 次仅 `tests/unit/test_executor.py::test_command_timeout_is_structured` 失败，日志显示 `taskkill` 后等待进程退出超过 5 秒，并有事件循环关闭警告。本机同一用例连续 10 次运行均通过；未修改无关执行器代码，只重跑失败的 Windows 作业，第 2 次尝试全部通过。
 - Publish book 运行 `47155149058`：构建与 Pages 部署成功。
 - 线上第 11 章 HTML：包含章节标题、两张配图和固定源码阅读内容；两张线上 SVG 均可访问且通过 XML 解析。
+- 后续发布记录提交 `55af790` 的 CI 运行 `47157522765` 第 1 次尝试中，Windows 的 `test_timeout_kills_parent_and_child_and_returns_partial_output` 因执行器仅等待 0.2 秒、进程树尚未启动而失败；Ubuntu 和 Publish book 运行 `47157522646` 均成功。该测试的执行超时预算已改为 5 秒，使 `wait_for_tree()` 能先确认父子进程均已运行，再验证真实超时和清理；生产执行器未改动。目标用例本机 1 项通过，完整离线筛选仍为 212 项通过、5 项跳过、2 项取消选择，目标文件的 Ruff 静态与格式检查通过。

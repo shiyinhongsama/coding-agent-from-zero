@@ -203,15 +203,17 @@ def test_timeout_kills_parent_and_child_and_returns_partial_output(
         child_file = tmp_path / "child.pid"
         executor = ShellExecutor(workspace=tmp_path)
         assert inspect.iscoroutinefunction(executor.execute)
+        # The timeout also covers PowerShell and Python startup. Leave enough
+        # time for wait_for_tree() to prove that both processes are running.
         task = asyncio.create_task(
             executor.execute(
                 spawn_tree_command(parent_file, child_file),
-                timeout=0.2,
+                timeout=5,
             )
         )
         parent_pid, child_pid = await wait_for_tree(parent_file, child_file)
         try:
-            result = await asyncio.wait_for(task, timeout=8)
+            result = await asyncio.wait_for(task, timeout=15)
             assert result.timed_out is True
             assert result.exit_code is None
             assert "tree-ready" in result.stdout
