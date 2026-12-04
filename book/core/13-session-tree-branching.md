@@ -425,7 +425,7 @@ Agent 与 CLI 完整目标测试：**71 项通过**。
 - 书籍构建报告 **No issues found**；本章 HTML 和两张 SVG 均存在，两张 SVG 均通过 XML 解析。
 - 本机 console 入口仍被既有 `.pth` GBK 解码问题阻断，**未验证**。
 - 真实模型：**未验证**。
-- 本章 CI、GitHub Pages 与线上版本：**未验证，尚未提交或推送**。
+- 实现提交 `48e5193` 的 CI 运行 `47407801666` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47407801554` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。
 
 本机既有 `.pth` GBK 解码问题会阻断普通 `uv run` 和 console 入口，因此上述 pytest、Ruff、模块入口和书籍构建使用项目既定的 `python -S -m ...` 与显式 `PYTHONPATH` 替代命令执行；没有修复无关环境。
 
@@ -528,7 +528,8 @@ uv run coding-agent --prompt "不应开始" --switch <ROOT_EVENT_ID>
 - [x] 分支只恢复模型历史，不重放工具，不回滚工作区或 Git。
 - [x] 三个 CLI 恢复参数互斥，成功 stdout 契约不变。
 - [x] 两进程普通恢复和三进程创建／分叉／切换场景均已验证。
-- [ ] 真实模型、本章 CI 和 GitHub Pages：尚未验证。
+- [x] 实现提交 `48e5193` 的 Ubuntu／Windows CI、Pages 构建部署和线上正文／SVG 均已核对。
+- [ ] 真实模型：尚未验证。
 - [ ] 统一权限、Executor 隔离和崩溃副作用恢复：仍属于第 14–16 章。
 
 下一章将进入统一权限、审批与工作区信任。会话树已经能保存多条历史路线，但“模型可以使用哪些工具、何时必须询问用户”仍需要独立于提示词的机制来保证。

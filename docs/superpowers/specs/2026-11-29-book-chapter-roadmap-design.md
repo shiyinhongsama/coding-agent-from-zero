@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–12 章已发布，第 13 章已本地实现、尚未发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
+- 状态：第 1–13 章已发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -103,7 +103,7 @@
 
 **第 10 章历史记录**：第 10 章已完成并发布，实施计划为 `docs/superpowers/plans/2026-12-03-chapter-10-async-cancellation.md`。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 和 Publish book 运行 `47144026774` 均成功，线上第 10 章正文和两张 SVG 均已核对；其余本机与未验证记录保留在 AGENTS.md 和正文中。
 
-**当前进度（2026-12-05，第 13 章已本地实现、尚未发布）**：第 13 章已完成 SessionTree、Writer／Store、CLI、正文和两张原创 SVG；实施计划为 `docs/superpowers/plans/2026-12-05-chapter-13-session-tree-branching.md`。同一 JSONL 现在通过 parent_id 构成内容树，branch_selected 只追加导航事实；活动路径只投影 message，fork 允许任意内容节点，switch 只允许内容叶。普通 resume 仍要求活动路径正常完成；从 Run 中间分叉通过 run_reset_index 允许选择后的第一个新 RunStarted，普通嵌套 Run 仍拒绝。分支不重放工具，不回滚工作区或 Git。默认全量 290 项通过、7 项跳过，离线筛选 290 项通过、5 项跳过、2 项取消选择；两进程普通恢复和三进程创建／分叉／切换场景通过。全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本章尚未提交或推送，真实模型、CI 和 Pages 未验证；M3 的统一权限、隔离执行和崩溃副作用恢复仍未完成，M3 未验收。
+**当前进度（2026-12-05，第 13 章已发布）**：第 13 章已完成 SessionTree、Writer／Store、CLI、正文和两张原创 SVG；实施计划为 `docs/superpowers/plans/2026-12-05-chapter-13-session-tree-branching.md`。同一 JSONL 现在通过 parent_id 构成内容树，branch_selected 只追加导航事实；活动路径只投影 message，fork 允许任意内容节点，switch 只允许内容叶。普通 resume 仍要求活动路径正常完成；从 Run 中间分叉通过 run_reset_index 允许选择后的第一个新 RunStarted，普通嵌套 Run 仍拒绝。分支不重放工具，不回滚工作区或 Git。默认全量 290 项通过、7 项跳过，离线筛选 290 项通过、5 项跳过、2 项取消选择；两进程普通恢复和三进程创建／分叉／切换场景通过。全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。实现提交 `48e5193` 的 CI 运行 `47407801666` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47407801554` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。真实模型未验证；M3 的统一权限、隔离执行和崩溃副作用恢复仍未完成，M3 未验收。
 
 **第 12 章历史记录（2026-12-04，已发布）**：第 12 章已完成实现、正文和两张原创 SVG，并发布；实施计划为 `docs/superpowers/plans/2026-12-04-chapter-12-jsonl-session-resume.md`。新增版本化 JSONL、唯一事件 ID 和线性 parent 链，消息与运行事件显式编解码；Writer 只追加并在 flush／fsync 成功后推进内存状态，相邻锁文件拒绝第二 Writer。会话按平台用户目录存放并支持环境覆盖；`--resume` 只恢复当前工作区最近修改且最后正常完成的会话，以新 Run／Turn 继续，失败、取消和未完成 Run 不自动重放。本机默认全量 250 项通过、7 项跳过，离线筛选 250 项通过、5 项跳过、2 项取消选择；两个独立进程场景、全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过。实现提交 `1f6d008` 的 CI 运行 `47345357447` 已在 Ubuntu 和 Windows 全部通过，Publish book 运行 `47345357467` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。本机 console 仍受 `.pth` GBK 问题阻断；真实模型未验证。M3 的会话树、统一权限、隔离执行和崩溃副作用恢复仍未完成。
 
