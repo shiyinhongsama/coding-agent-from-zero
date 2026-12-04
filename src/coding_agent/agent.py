@@ -24,6 +24,7 @@ from coding_agent.events import (
 )
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import Model
+from coding_agent.sessions import SessionSink
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 
 _SYSTEM_PROMPT = """你是一个最小编码 Agent。通过已注册工具完成需要本机操作的任务。
@@ -83,6 +84,7 @@ class Agent:
         clock: Callable[[], float] = time.monotonic,
         events: EventDispatcher | None = None,
         id_factory: Callable[[], str] = _new_id,
+        session: SessionSink | None = None,
     ) -> None:
         self._model = model
         self._tools = tools
@@ -91,6 +93,7 @@ class Agent:
         self._clock = clock
         self._events = events
         self._id_factory = id_factory
+        self._session = session
 
     async def run(self, task: str) -> AgentResult:
         if not task.strip():
@@ -98,7 +101,7 @@ class Agent:
         run_id = self._id_factory()
         turn_id = self._id_factory()
         sequence = 0
-        observer_failed = False
+        publication_failed = False
 
         def next_sequence() -> int:
             nonlocal sequence
@@ -106,13 +109,14 @@ class Agent:
             return sequence
 
         def publish(event: AgentEvent) -> None:
-            nonlocal observer_failed
-            if self._events is None:
-                return
+            nonlocal publication_failed
             try:
-                self._events.emit(event)
+                if self._session is not None:
+                    self._session.append_event(event)
+                if self._events is not None:
+                    self._events.emit(event)
             except BaseException:
-                observer_failed = True
+                publication_failed = True
                 raise
 
         active_step: int | None = None
@@ -126,13 +130,29 @@ class Agent:
                 )
             )
             started = self._clock()
+            history = [] if self._session is None else list(self._session.messages)
             messages = [
                 Message(
                     role="system",
                     content=_SYSTEM_PROMPT.format(environment=self._environment),
                 ),
-                Message(role="user", content=task),
+                *history,
             ]
+
+            def append_message(message: Message) -> None:
+                nonlocal publication_failed
+                messages.append(message)
+                if self._session is None:
+                    return
+                try:
+                    self._session.append_message(
+                        message, run_id=run_id, turn_id=turn_id
+                    )
+                except BaseException:
+                    publication_failed = True
+                    raise
+
+            append_message(Message(role="user", content=task))
             steps = 0
             consecutive_errors = 0
 
@@ -162,7 +182,7 @@ class Agent:
                     )
                 )
                 steps += 1
-                messages.append(
+                append_message(
                     Message(
                         role="assistant",
                         content=response.content,
@@ -199,7 +219,7 @@ class Agent:
                     consecutive_errors += 1
                     if consecutive_errors >= self._config.max_consecutive_errors:
                         raise ConsecutiveErrorLimitExceeded("模型响应达到连续错误限制")
-                    messages.append(
+                    append_message(
                         Message(role="user", content=_EMPTY_RESPONSE_FEEDBACK)
                     )
                     active_step = None
@@ -245,7 +265,7 @@ class Agent:
                             ),
                             is_error=True,
                         )
-                    messages.append(
+                    append_message(
                         Message(
                             role="tool",
                             content=result.content,
@@ -291,7 +311,7 @@ class Agent:
                     consecutive_errors = 0
                 active_step = None
         except asyncio.CancelledError:
-            if not observer_failed:
+            if not publication_failed:
                 publish(
                     RunCancelled(
                         run_id=run_id,
@@ -302,7 +322,7 @@ class Agent:
                 )
             raise
         except Exception as exc:
-            if not observer_failed:
+            if not publication_failed:
                 publish(
                     RunFailed(
                         run_id=run_id,

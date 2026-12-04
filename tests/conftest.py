@@ -1,6 +1,14 @@
 from collections.abc import Iterable
+from pathlib import Path
+
+import pytest
 
 from coding_agent.messages import ModelRequest, ModelResponse
+
+
+@pytest.fixture(autouse=True)
+def isolate_user_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("CODING_AGENT_DATA_DIR", str(tmp_path / "user-data"))
 
 
 class FakeModel:

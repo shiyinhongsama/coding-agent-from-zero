@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">JSONL 只追加与进程重启后的新 Run</title>
+  <desc id="desc">第一个进程追加版本头、消息和运行事件后退出。第二个进程只加载消息历史，并用新的 Run 和 Turn ID 追加新记录。旧行不会重写，旧工具不会自动续跑。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+      .title { font-size: 28px; font-weight: 700; }
+      .subtitle { font-size: 17px; font-weight: 600; }
+      .body { font-size: 15px; }
+      .small { font-size: 13px; fill: #475569; }
+      .mono { font-family: Consolas, "SFMono-Regular", monospace; font-size: 14px; }
+      .box { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.5; rx: 14; }
+      .arrow { fill: none; stroke: #475569; stroke-width: 2; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 7 6; }
+    </style>
+  </defs>
+  <rect width="1200" height="700" fill="#f8fafc"/>
+  <text x="600" y="42" text-anchor="middle" class="title">JSONL：旧事实不重写，新进程开新 Run</text>
+
+  <rect x="40" y="90" width="270" height="152" class="box"/>
+  <text x="175" y="122" text-anchor="middle" class="subtitle">进程 1：首次运行</text>
+  <text x="65" y="155" class="body">run_id = run-1</text>
+  <text x="65" y="182" class="body">turn_id = turn-1</text>
+  <text x="65" y="209" class="small">逐条追加 message 与 event</text>
+  <text x="65" y="231" class="small">run_completed 后正常退出</text>
+
+  <path d="M310 166 C350 166 355 166 392 166" class="arrow"/>
+  <text x="350" y="149" text-anchor="middle" class="small">append</text>
+
+  <rect x="395" y="75" width="500" height="532" rx="16" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+  <text x="645" y="106" text-anchor="middle" class="subtitle">session-1.jsonl</text>
+  <rect x="415" y="126" width="460" height="285" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="435" y="153" class="small">旧行：只读保留</text>
+  <rect x="425" y="167" width="440" height="38" rx="7" fill="#dbeafe"/>
+  <text x="440" y="192" class="mono">session_header · version 1 · parent null</text>
+  <rect x="425" y="213" width="440" height="38" rx="7" fill="#e0e7ff"/>
+  <text x="440" y="238" class="mono">run_started · run-1 / turn-1</text>
+  <rect x="425" y="259" width="440" height="38" rx="7" fill="#dcfce7"/>
+  <text x="440" y="284" class="mono">message · user · 第一次任务</text>
+  <rect x="425" y="305" width="440" height="38" rx="7" fill="#dcfce7"/>
+  <text x="440" y="330" class="mono">message · assistant · 第一次回答</text>
+  <rect x="425" y="351" width="440" height="38" rx="7" fill="#e0e7ff"/>
+  <text x="440" y="376" class="mono">run_completed · 稳定恢复边界</text>
+
+  <rect x="415" y="426" width="460" height="158" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="435" y="453" class="small">重启后追加：新的 ID，不改旧行</text>
+  <rect x="425" y="468" width="440" height="38" rx="7" fill="#e0e7ff"/>
+  <text x="440" y="493" class="mono">run_started · run-2 / turn-2</text>
+  <rect x="425" y="514" width="440" height="48" rx="7" fill="#dcfce7"/>
+  <text x="440" y="543" class="mono">message · user · 继续上一个任务</text>
+
+  <path d="M310 258 C370 310 335 570 395 570" class="arrow dash"/>
+  <text x="348" y="548" text-anchor="middle" class="small">进程退出</text>
+
+  <rect x="945" y="90" width="215" height="203" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="1052" y="122" text-anchor="middle" class="subtitle">进程 2：恢复</text>
+  <text x="965" y="154" class="body">筛选当前工作区</text>
+  <text x="965" y="181" class="body">校验最后正常完成</text>
+  <text x="965" y="208" class="body">只加载 message</text>
+  <text x="965" y="235" class="body">生成新 system</text>
+  <text x="965" y="262" class="small">run_id / turn_id 全部更新</text>
+
+  <path d="M895 170 C920 170 918 170 942 170" class="arrow"/>
+  <path d="M1052 293 C1052 390 970 455 895 486" class="arrow"/>
+  <text x="1040" y="399" text-anchor="middle" class="small">新提示形成新 Run</text>
+
+  <rect x="40" y="628" width="535" height="48" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="307" y="658" text-anchor="middle" class="body">旧行不重写：parent_id 始终指向前一条已确认记录</text>
+  <rect x="605" y="628" width="555" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="882" y="658" text-anchor="middle" class="body">旧工具不续跑：恢复上下文，不回放中断副作用</text>
+</svg>

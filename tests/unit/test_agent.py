@@ -28,6 +28,7 @@ from coding_agent.events import (
 from coding_agent.executor import CommandResult, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
+from coding_agent.sessions import JsonlSessionStore
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 from conftest import FakeModel
@@ -1105,4 +1106,128 @@ def test_listener_error_is_not_relabelled_as_run_failure() -> None:
     assert caught.value is error
     assert [type(event) for event in observed] == [RunStarted]
     assert not any(isinstance(event, RunFailed) for event in observed)
+    assert model.requests == []
+
+
+def test_session_restores_all_messages_and_starts_a_new_run(tmp_path: Path) -> None:
+    ids = iter(
+        [
+            "session-1",
+            "header-event",
+            *[f"stored-{index}" for index in range(30)],
+        ]
+    )
+    store = JsonlSessionStore(tmp_path / "data", id_factory=lambda: next(ids))
+    with store.create(tmp_path) as session:
+        first_agent = Agent(
+            model=FakeModel([response("第一次回答")]),
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-1", "turn-1"]).__next__,
+            session=session,
+        )
+        first = asyncio.run(first_agent.run("第一次任务"))
+
+    second_model = FakeModel([response("第二次回答")])
+    with store.resume_latest(tmp_path) as restored:
+        second_agent = Agent(
+            model=second_model,
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-2", "turn-2"]).__next__,
+            session=restored,
+        )
+        second = asyncio.run(second_agent.run("第二次任务"))
+
+    assert first.answer == "第一次回答"
+    assert second.answer == "第二次回答"
+    request = second_model.requests[0]
+    assert [message.role for message in request.messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert [message.content for message in request.messages[1:]] == [
+        "第一次任务",
+        "第一次回答",
+        "第二次任务",
+    ]
+    with store.resume_latest(tmp_path) as check:
+        assert len(check.messages) == 4
+        run_ids = {
+            record.run_id for record in check.records if record.kind == "run_started"
+        }
+        assert run_ids == {"run-1", "run-2"}
+
+
+def test_session_persists_empty_response_feedback_and_events(tmp_path: Path) -> None:
+    ids = iter(
+        [
+            "session-1",
+            "header-event",
+            *[f"stored-{index}" for index in range(20)],
+        ]
+    )
+    store = JsonlSessionStore(tmp_path / "data", id_factory=lambda: next(ids))
+    with store.create(tmp_path) as session:
+        agent = Agent(
+            model=FakeModel([response(""), response("完成")]),
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-1", "turn-1"]).__next__,
+            session=session,
+        )
+        result = asyncio.run(agent.run("测试空响应恢复"))
+
+    assert result.answer == "完成"
+    with store.resume_latest(tmp_path) as restored:
+        assert [message.role for message in restored.messages] == [
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+        ]
+        assert "没有工具调用" in restored.messages[2].content
+        kinds = [record.kind for record in restored.records]
+        assert kinds.count("message") == 4
+        assert kinds.count("step_started") == 2
+        assert "run_started" in kinds
+        assert kinds[-1] == "run_completed"
+
+
+def test_session_error_is_not_relabelled_as_run_failure(tmp_path: Path) -> None:
+    error = RuntimeError("session unavailable")
+
+    class BrokenSession:
+        messages = ()
+
+        def append_event(self, event: AgentEvent) -> None:
+            raise error
+
+        def append_message(self, message: object, *, run_id: str, turn_id: str) -> None:
+            raise AssertionError("不应追加消息")
+
+    dispatcher = EventDispatcher()
+    observed: list[AgentEvent] = []
+    dispatcher.subscribe(observed.append)
+    model = FakeModel([response("不应调用")])
+    agent = Agent(
+        model=model,
+        tools=registry_for(StubExecutor()),
+        environment="test",
+        config=config(),
+        events=dispatcher,
+        id_factory=iter(["run-test", "turn-test"]).__next__,
+        session=BrokenSession(),
+    )
+
+    with pytest.raises(RuntimeError) as caught:
+        asyncio.run(agent.run("回答问题"))
+
+    assert caught.value is error
+    assert observed == []
     assert model.requests == []

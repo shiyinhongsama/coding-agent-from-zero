@@ -13,6 +13,7 @@ from coding_agent.errors import StepLimitExceeded
 from coding_agent.executor import CommandResult, ShellExecutor
 from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
 from coding_agent.review import GitDiffResult
+from coding_agent.sessions import user_data_dir
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 
@@ -299,6 +300,7 @@ def test_runtime_error_uses_stderr_and_nonzero_exit(
     assert captured.out == ""
     assert "最大步数" in captured.err
     assert "test-key" not in captured.err
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
 
 
 def test_nonpositive_budget_is_rejected_by_parser(
@@ -331,11 +333,12 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     created = []
 
     class RecordingAgent:
-        def __init__(self, *, model, tools, environment, config) -> None:
+        def __init__(self, *, model, tools, environment, config, session) -> None:
             self.model = model
             self.tools = tools
             self.environment = environment
             self.config = config
+            self.session = session
             created.append(self)
 
         async def run(self, task: str) -> AgentResult:
@@ -365,6 +368,7 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     assert created[0].config.max_seconds == 45.0
     assert created[0].config.command_timeout == 7.0
     assert created[0].task == "检查参数"
+    assert created[0].session.messages == ()
     assert str(Path.cwd().resolve()) in created[0].environment
     assert [tool.name for tool in created[0].tools.definitions] == [
         "list_files",
@@ -391,8 +395,8 @@ def test_ctrl_c_returns_130_after_agent_and_client_cleanup(
         started: asyncio.Event
         cleaned: asyncio.Event
 
-        def __init__(self, *, model, tools, environment, config) -> None:
-            pass
+        def __init__(self, *, model, tools, environment, config, session) -> None:
+            self.session = session
 
         async def run(self, task: str) -> AgentResult:
             type(self).started.set()
@@ -429,6 +433,7 @@ def test_ctrl_c_returns_130_after_agent_and_client_cleanup(
     assert client.closed is True
     assert captured.out == ""
     assert "已取消" in captured.err
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
 
 
 def test_cancelled_shell_is_not_recorded_as_finish_evidence(
@@ -484,3 +489,119 @@ def test_cancelled_shell_is_not_recorded_as_finish_evidence(
         assert error["type"] == "verification_required"
 
     asyncio.run(scenario())
+
+
+def test_cli_resume_restores_recent_workspace_history(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    requests: list[ModelRequest] = []
+
+    class RecordingModel:
+        def __init__(self, answer: str) -> None:
+            self.answer = answer
+
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            requests.append(request)
+            return ModelResponse(content=self.answer, model=request.model)
+
+    answers = iter(["第一次完成", "第二次完成"])
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatibleModel",
+        lambda *, client: RecordingModel(next(answers)),
+    )
+
+    assert cli.main(["--prompt", "第一次任务"]) == 0
+    first_output = capsys.readouterr()
+    assert first_output.out == "第一次完成\n"
+    assert first_output.err == ""
+    assert cli.main(["--prompt", "第二次任务", "--resume"]) == 0
+    second_output = capsys.readouterr()
+    assert second_output.out == "第二次完成\n"
+    assert second_output.err == ""
+    assert [message.content for message in requests[1].messages[1:]] == [
+        "第一次任务",
+        "第一次完成",
+        "第二次任务",
+    ]
+    sessions_dir = user_data_dir() / "sessions"
+    assert len(list(sessions_dir.glob("*.jsonl"))) == 1
+    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+
+
+def test_cli_resume_without_session_returns_one(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+
+    exit_code = cli.main(["--prompt", "继续任务", "--resume"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert captured.out == ""
+    assert "当前工作区" in captured.err
+    assert "test-key" not in captured.err
+
+
+def test_cli_resume_rejects_last_failed_run_without_calling_model(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from coding_agent.errors import ModelError
+
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    created = []
+
+    class FailingModel:
+        def __init__(self) -> None:
+            created.append(self)
+
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            raise ModelError("offline")
+
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", lambda *, client: FailingModel())
+
+    assert cli.main(["--prompt", "第一次任务"]) == 1
+    first = capsys.readouterr()
+    assert "offline" in first.err
+    assert cli.main(["--prompt", "第二次任务", "--resume"]) == 1
+    second = capsys.readouterr()
+    assert "正常完成" in second.err
+    assert len(created) == 1
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+
+
+def test_cli_without_resume_creates_distinct_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", lambda *, client: FinalModel())
+
+    assert cli.main(["--prompt", "第一个独立任务"]) == 0
+    assert cli.main(["--prompt", "第二个独立任务"]) == 0
+    capsys.readouterr()
+    sessions_dir = user_data_dir() / "sessions"
+    assert len(list(sessions_dir.glob("*.jsonl"))) == 2
+    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+
+
+def test_configuration_error_does_not_create_empty_session(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+
+    assert cli.main(["--prompt", "任务"]) == 2
+    capsys.readouterr()
+    assert not (user_data_dir() / "sessions").exists()

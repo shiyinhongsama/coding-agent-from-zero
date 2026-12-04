@@ -44,10 +44,11 @@
 
 - [第 10 章：异步化、取消与进程清理](foundations/10-async-cancellation.md)
 - [第 11 章：事件协议——分离运行事实与模型消息](foundations/11-event-protocol.md)
+- [第 12 章：JSONL 会话与断点恢复](core/12-jsonl-session-resume.md)
 
 ## 后续章节
 
-- 第 12 章：JSONL 会话与断点恢复（尚未开始）。
+- 第 13 章：会话树、分叉与分支切换（尚未开始）。
 
 ## 本地阅读
 

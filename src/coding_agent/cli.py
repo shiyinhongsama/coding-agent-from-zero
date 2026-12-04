@@ -14,6 +14,7 @@ from coding_agent.executor import ShellExecutor, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
 from coding_agent.review import GitDiffProvider
+from coding_agent.sessions import JsonlSessionStore, user_data_dir
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 
@@ -95,6 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
     parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="恢复当前工作区最近修改且正常完成的会话，再运行新提示",
+    )
+    parser.add_argument(
         "--allow-write",
         action="store_true",
         help="允许模型通过 write_file 和 edit_file 修改 Workspace 内的文本文件",
@@ -128,28 +134,32 @@ async def _run(args: argparse.Namespace) -> int:
         max_seconds=args.max_seconds,
         command_timeout=args.command_timeout,
     )
-    root = Path.cwd()
-    executor = ShellExecutor(workspace=root)
-    workspace = Workspace(root)
-    tools = build_tools(
-        executor=executor,
-        workspace=workspace,
-        allow_shell=args.allow_shell,
-        allow_write=args.allow_write,
-    )
-    async with httpx.AsyncClient(
-        base_url=base_url,
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=args.model_timeout,
-    ) as client:
-        model = OpenAICompatibleModel(client=client)
-        agent = Agent(
-            model=model,
-            tools=tools,
-            environment=executor.description,
-            config=config,
+    root = Path.cwd().resolve()
+    store = JsonlSessionStore(user_data_dir())
+    session = store.resume_latest(root) if args.resume else store.create(root)
+    with session:
+        executor = ShellExecutor(workspace=root)
+        workspace = Workspace(root)
+        tools = build_tools(
+            executor=executor,
+            workspace=workspace,
+            allow_shell=args.allow_shell,
+            allow_write=args.allow_write,
         )
-        result = await agent.run(args.prompt)
+        async with httpx.AsyncClient(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=args.model_timeout,
+        ) as client:
+            model = OpenAICompatibleModel(client=client)
+            agent = Agent(
+                model=model,
+                tools=tools,
+                environment=executor.description,
+                config=config,
+                session=session,
+            )
+            result = await agent.run(args.prompt)
 
     print(result.answer)
     return 0

@@ -2,6 +2,26 @@ class AgentError(Exception):
     """Base class for expected, user-facing failures."""
 
 
+class SessionError(AgentError):
+    """Base class for expected session storage and recovery failures."""
+
+
+class SessionFormatError(SessionError):
+    """A session record is invalid or uses an unsupported format."""
+
+
+class SessionNotFoundError(SessionError):
+    """No session matches the requested workspace."""
+
+
+class SessionLockError(SessionError):
+    """A session already has a writer or its lock cannot be managed."""
+
+
+class SessionRecoveryError(SessionError):
+    """A session is not at a boundary supported by this chapter."""
+
+
 class ConfigurationError(AgentError):
     """Invalid CLI, environment, or runtime configuration."""
 
