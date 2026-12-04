@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">会话树、活动路径与消息投影</title>
+  <desc id="desc">同一 JSONL 中的内容节点形成两个分支。branch_selected 是导航元数据，活动路径只包含目标祖先链，且只把其中的消息投给模型。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#526174"/>
+    </marker>
+    <marker id="arrow-active" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0f766e"/>
+    </marker>
+    <style>
+      .text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #172033; }
+      .small { font-size: 16px; }
+      .label { font-size: 18px; font-weight: 600; }
+      .title { font-size: 28px; font-weight: 700; }
+      .node { fill: #ffffff; stroke: #8190a5; stroke-width: 2; }
+      .main { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 2; }
+      .active { fill: #e6fffa; stroke: #0f766e; stroke-width: 3; }
+      .selection { fill: #fff7ed; stroke: #c2410c; stroke-width: 2; stroke-dasharray: 7 5; }
+      .edge { fill: none; stroke: #526174; stroke-width: 2; marker-end: url(#arrow); }
+      .edge-active { fill: none; stroke: #0f766e; stroke-width: 4; marker-end: url(#arrow-active); }
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#f8fafc"/>
+  <text x="48" y="52" class="text title">同一份记录，三种不同视图</text>
+  <text x="48" y="82" class="text small" fill="#526174">树由 parent_id 推导；活动路径从当前内容节点回溯；模型只看到路径中的 message</text>
+
+  <rect x="40" y="110" width="1120" height="480" rx="18" fill="#ffffff" stroke="#d8e0ea"/>
+  <text x="68" y="145" class="text label">① 内容树与导航事实</text>
+
+  <rect x="72" y="280" width="150" height="62" rx="12" class="node"/>
+  <text x="147" y="307" text-anchor="middle" class="text label">session_header</text>
+  <text x="147" y="330" text-anchor="middle" class="text small">唯一根锚点</text>
+
+  <rect x="292" y="280" width="160" height="62" rx="12" class="active"/>
+  <text x="372" y="307" text-anchor="middle" class="text label">user：主线任务</text>
+  <text x="372" y="330" text-anchor="middle" class="text small">共同祖先 · 非叶</text>
+
+  <rect x="548" y="176" width="170" height="62" rx="12" class="main"/>
+  <text x="633" y="202" text-anchor="middle" class="text label">assistant：主线回答</text>
+  <text x="633" y="225" text-anchor="middle" class="text small">保留的旧路线</text>
+
+  <rect x="808" y="176" width="170" height="62" rx="12" class="main"/>
+  <text x="893" y="202" text-anchor="middle" class="text label">run_completed</text>
+  <text x="893" y="225" text-anchor="middle" class="text small">主线内容叶</text>
+
+  <rect x="548" y="398" width="170" height="62" rx="12" class="active"/>
+  <text x="633" y="424" text-anchor="middle" class="text label">user：旁支任务</text>
+  <text x="633" y="447" text-anchor="middle" class="text small">从共同祖先分叉</text>
+
+  <rect x="808" y="398" width="170" height="62" rx="12" class="active"/>
+  <text x="893" y="424" text-anchor="middle" class="text label">assistant：旁支回答</text>
+  <text x="893" y="447" text-anchor="middle" class="text small">当前活动路径</text>
+
+  <path d="M222 311 H292" class="edge-active"/>
+  <path d="M422 280 C480 250 492 207 548 207" class="edge"/>
+  <path d="M718 207 H808" class="edge"/>
+  <path d="M422 342 C480 372 492 429 548 429" class="edge-active"/>
+  <path d="M718 429 H808" class="edge-active"/>
+
+  <rect x="560" y="500" width="326" height="58" rx="12" class="selection"/>
+  <text x="723" y="525" text-anchor="middle" class="text label">branch_selected（不是内容节点）</text>
+  <text x="723" y="547" text-anchor="middle" class="text small">parent=旧活动节点 · target=主线任务 · reason=fork</text>
+  <path d="M893 238 C1005 285 1005 507 886 529" class="edge" stroke-dasharray="6 5"/>
+  <path d="M560 529 C480 519 428 412 391 342" class="edge" stroke-dasharray="6 5"/>
+
+  <rect x="40" y="615" width="1120" height="105" rx="16" fill="#eef2f7"/>
+  <text x="68" y="649" class="text label">② 当前活动路径</text>
+  <text x="260" y="649" class="text small">主线任务 → 旁支任务 → 旁支回答（主线回答保留，但不在此路径）</text>
+  <text x="68" y="688" class="text label">③ 模型消息投影</text>
+  <text x="260" y="688" class="text small">当前 system → 主线任务 → 旁支任务 → 旁支回答；运行事件和 branch_selected 均不进入</text>
+
+  <circle cx="1050" cy="136" r="8" fill="#0f766e"/>
+  <text x="1066" y="142" class="text small">活动路径</text>
+  <line x1="1000" y1="570" x2="1030" y2="570" stroke="#c2410c" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="1040" y="576" class="text small">导航元数据</text>
+</svg>

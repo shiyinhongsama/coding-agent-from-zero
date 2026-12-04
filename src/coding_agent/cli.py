@@ -95,10 +95,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
-    parser.add_argument(
+    session_group = parser.add_mutually_exclusive_group()
+    session_group.add_argument(
         "--resume",
         action="store_true",
         help="恢复当前工作区最近修改且正常完成的会话，再运行新提示",
+    )
+    session_group.add_argument(
+        "--fork",
+        metavar="EVENT_ID",
+        help="从当前工作区最近会话的任意历史内容节点分叉，再运行新提示",
+    )
+    session_group.add_argument(
+        "--switch",
+        metavar="EVENT_ID",
+        help="切换到当前工作区最近会话的已有内容叶节点，再运行新提示",
     )
     parser.add_argument(
         "--allow-write",
@@ -126,6 +137,9 @@ async def _run(args: argparse.Namespace) -> int:
         raise ConfigurationError("缺少环境变量 OPENAI_API_KEY")
     if not model_name:
         raise ConfigurationError("缺少环境变量 OPENAI_MODEL")
+    for option_value in (args.fork, args.switch):
+        if option_value is not None and not option_value.strip():
+            raise ConfigurationError("EVENT_ID 不能为空")
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1/")
 
     config = AgentConfig(
@@ -136,7 +150,14 @@ async def _run(args: argparse.Namespace) -> int:
     )
     root = Path.cwd().resolve()
     store = JsonlSessionStore(user_data_dir())
-    session = store.resume_latest(root) if args.resume else store.create(root)
+    if args.fork is not None:
+        session = store.fork_latest(root, args.fork)
+    elif args.switch is not None:
+        session = store.switch_latest(root, args.switch)
+    elif args.resume:
+        session = store.resume_latest(root)
+    else:
+        session = store.create(root)
     with session:
         executor = ShellExecutor(workspace=root)
         workspace = Workspace(root)

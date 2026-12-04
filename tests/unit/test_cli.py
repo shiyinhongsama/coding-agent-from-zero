@@ -605,3 +605,201 @@ def test_configuration_error_does_not_create_empty_session(
     assert cli.main(["--prompt", "任务"]) == 2
     capsys.readouterr()
     assert not (user_data_dir() / "sessions").exists()
+
+
+def install_recording_models(
+    monkeypatch: pytest.MonkeyPatch, answers: list[str]
+) -> list[ModelRequest]:
+    requests: list[ModelRequest] = []
+    remaining = iter(answers)
+
+    class RecordingModel:
+        def __init__(self, answer: str) -> None:
+            self.answer = answer
+
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            requests.append(request)
+            return ModelResponse(content=self.answer, model=request.model)
+
+    monkeypatch.setattr(
+        cli,
+        "OpenAICompatibleModel",
+        lambda *, client: RecordingModel(next(remaining)),
+    )
+    return requests
+
+
+def session_records() -> list[dict[str, object]]:
+    path = next((user_data_dir() / "sessions").glob("*.jsonl"))
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_cli_fork_and_switch_restore_only_selected_branch(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    requests = install_recording_models(
+        monkeypatch, ["主线回答", "旁支回答", "切换完成"]
+    )
+
+    assert cli.main(["--prompt", "主线任务"]) == 0
+    assert capsys.readouterr().out == "主线回答\n"
+    first_records = session_records()
+    fork_target = next(
+        item["event_id"]
+        for item in first_records
+        if item["kind"] == "message" and item["payload"]["role"] == "user"
+    )
+    main_leaf = next(
+        item["event_id"] for item in first_records if item["kind"] == "run_completed"
+    )
+
+    assert cli.main(["--prompt", "旁支任务", "--fork", fork_target]) == 0
+    assert capsys.readouterr().out == "旁支回答\n"
+    assert cli.main(["--prompt", "切换任务", "--switch", main_leaf]) == 0
+    assert capsys.readouterr().out == "切换完成\n"
+
+    assert [message.content for message in requests[1].messages[1:]] == [
+        "主线任务",
+        "旁支任务",
+    ]
+    assert [message.content for message in requests[2].messages[1:]] == [
+        "主线任务",
+        "主线回答",
+        "切换任务",
+    ]
+    assert "旁支任务" not in [message.content for message in requests[2].messages]
+    sessions_dir = user_data_dir() / "sessions"
+    assert len(list(sessions_dir.glob("*.jsonl"))) == 1
+    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--resume", "--fork", "event-1"],
+        ["--fork", "event-1", "--switch", "event-2"],
+        ["--resume", "--switch", "event-2"],
+    ],
+)
+def test_cli_session_selection_options_are_mutually_exclusive(
+    arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--prompt", "任务", *arguments])
+
+    assert caught.value.code == 2
+    assert "not allowed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("option", ["--fork", "--switch"])
+def test_cli_blank_event_id_is_configuration_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+) -> None:
+    set_model_environment(monkeypatch)
+
+    assert cli.main(["--prompt", "任务", option, "  "]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "EVENT_ID 不能为空" in captured.err
+    assert not (user_data_dir() / "sessions").exists()
+
+
+def test_cli_unknown_fork_target_returns_one_without_calling_model(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    requests = install_recording_models(monkeypatch, ["第一次回答"])
+    assert cli.main(["--prompt", "第一次任务"]) == 0
+    capsys.readouterr()
+    path = next((user_data_dir() / "sessions").glob("*.jsonl"))
+    original = path.read_bytes()
+
+    assert cli.main(["--prompt", "第二次任务", "--fork", "missing"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "节点" in captured.err
+    assert "test-key" not in captured.err
+    assert len(requests) == 1
+    assert path.read_bytes() == original
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+
+
+def test_cli_switch_rejects_non_leaf_without_changing_session(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    requests = install_recording_models(monkeypatch, ["第一次回答"])
+    assert cli.main(["--prompt", "第一次任务"]) == 0
+    capsys.readouterr()
+    records = session_records()
+    non_leaf = next(
+        item["event_id"]
+        for item in records
+        if item["kind"] == "message" and item["payload"]["role"] == "user"
+    )
+    path = next((user_data_dir() / "sessions").glob("*.jsonl"))
+    original = path.read_bytes()
+
+    assert cli.main(["--prompt", "切换", "--switch", non_leaf]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "叶" in captured.err
+    assert len(requests) == 1
+    assert path.read_bytes() == original
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+
+
+def test_cli_explicit_fork_can_leave_failed_active_branch(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from coding_agent.errors import ModelError
+
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    outcomes = iter(
+        [ModelError("offline"), ModelResponse(content="分叉完成", model="test-model")]
+    )
+    requests: list[ModelRequest] = []
+
+    class FailThenRespondModel:
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            requests.append(request)
+            outcome = next(outcomes)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    monkeypatch.setattr(
+        cli, "OpenAICompatibleModel", lambda *, client: FailThenRespondModel()
+    )
+    assert cli.main(["--prompt", "失败任务"]) == 1
+    assert "offline" in capsys.readouterr().err
+    fork_target = next(
+        item["event_id"]
+        for item in session_records()
+        if item["kind"] == "message" and item["payload"]["role"] == "user"
+    )
+
+    assert cli.main(["--prompt", "恢复任务", "--fork", fork_target]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "分叉完成\n"
+    assert captured.err == ""
+    assert [message.content for message in requests[1].messages[1:]] == [
+        "失败任务",
+        "恢复任务",
+    ]
+    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []

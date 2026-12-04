@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">只追加的分支选择与写盘提交边界</title>
+  <desc id="desc">旧 JSONL 字节前缀不变，先校验并追加 branch_selected，flush 和 fsync 成功后才更新内存活动路径，新内容连接到 target，不回滚工作区也不重放工具。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#526174"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0f766e"/>
+    </marker>
+    <style>
+      .text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #172033; }
+      .small { font-size: 16px; }
+      .label { font-size: 18px; font-weight: 600; }
+      .title { font-size: 28px; font-weight: 700; }
+      .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 16px; fill: #263449; }
+      .box { fill: #ffffff; stroke: #94a3b8; stroke-width: 2; }
+      .old { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 2; }
+      .new { fill: #fff7ed; stroke: #c2410c; stroke-width: 2; }
+      .commit { fill: #e6fffa; stroke: #0f766e; stroke-width: 3; }
+      .edge { fill: none; stroke: #526174; stroke-width: 2.5; marker-end: url(#arrow); }
+      .edge-green { fill: none; stroke: #0f766e; stroke-width: 3; marker-end: url(#arrow-green); }
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#f8fafc"/>
+  <text x="48" y="52" class="text title">分支选择仍然只是追加一条事实</text>
+  <text x="48" y="82" class="text small">写盘前校验；flush／fsync 成功后才提交内存状态；旧字节、文件系统和 Git 都不被重写</text>
+
+  <rect x="44" y="112" width="500" height="432" rx="18" fill="#ffffff" stroke="#d8e0ea"/>
+  <text x="70" y="148" class="text label">① JSONL：旧前缀保持不变</text>
+  <rect x="70" y="174" width="448" height="190" rx="12" class="old"/>
+  <text x="92" y="207" class="mono">session_header</text>
+  <text x="92" y="240" class="mono">run_started / message / …</text>
+  <text x="92" y="273" class="mono">主线旧内容节点</text>
+  <text x="92" y="306" class="mono">run_completed（旧活动节点）</text>
+  <text x="92" y="340" class="text small">已有字节：只读作前缀，不排序、不截断、不回写</text>
+
+  <rect x="70" y="382" width="448" height="66" rx="12" class="new"/>
+  <text x="92" y="409" class="text label">+ branch_selected</text>
+  <text x="92" y="434" class="text small">parent=旧活动节点 · target=历史内容节点 · reason=fork</text>
+
+  <rect x="70" y="466" width="448" height="54" rx="12" class="commit"/>
+  <text x="92" y="490" class="text label">+ 新 Run／新 message／新事件</text>
+  <text x="92" y="512" class="text small">parent=target_event_id，而不是选择记录的 event_id</text>
+
+  <rect x="614" y="112" width="542" height="112" rx="16" class="box"/>
+  <text x="640" y="148" class="text label">② validate_append(record)</text>
+  <text x="640" y="178" class="text small">检查 ID、来源 parent、目标、reason、Run／Turn 与内容叶规则</text>
+  <text x="640" y="202" class="text small">失败：不写文件，不改内存，释放本次 Writer 锁</text>
+
+  <rect x="614" y="258" width="542" height="112" rx="16" class="new"/>
+  <text x="640" y="294" class="text label">③ write → flush → fsync</text>
+  <text x="640" y="324" class="text small">单行 UTF-8 JSON 追加并请求同步到存储设备</text>
+  <text x="640" y="348" class="text small">失败：活动节点、活动路径、messages、records 均保持原状</text>
+
+  <rect x="614" y="404" width="542" height="140" rx="16" class="commit"/>
+  <text x="640" y="440" class="text label">④ commit(record)：写盘成功后才执行</text>
+  <text x="640" y="470" class="text small">选择：活动节点=target，回溯路径并重建消息投影</text>
+  <text x="640" y="496" class="text small">普通内容：加入 children，活动路径追加一个节点</text>
+  <text x="640" y="522" class="text small">选择元数据绝不加入内容 children 或模型 messages</text>
+
+  <path d="M544 300 H614" class="edge"/>
+  <path d="M885 224 V258" class="edge"/>
+  <path d="M885 370 V404" class="edge-green"/>
+  <path d="M614 477 C566 477 566 493 518 493" class="edge-green"/>
+
+  <rect x="44" y="584" width="1112" height="128" rx="18" fill="#eef2f7"/>
+  <text x="70" y="622" class="text label">分支的边界</text>
+  <text x="70" y="656" class="text small">✓ 保留原始历史　✓ 切换模型活动路径　✓ 创建全新 Run／Turn　✓ 重启后可重新计算</text>
+  <text x="70" y="690" class="text small">✕ 不回滚工作区或 Git　✕ 不重放旧工具　✕ 不续跑旧请求　✕ 不把显式选择当作自动崩溃恢复</text>
+</svg>

@@ -1231,3 +1231,92 @@ def test_session_error_is_not_relabelled_as_run_failure(tmp_path: Path) -> None:
     assert caught.value is error
     assert observed == []
     assert model.requests == []
+
+
+def test_fork_restores_only_active_messages_and_empty_response_feedback(
+    tmp_path: Path,
+) -> None:
+    ids = iter(["session-1", "header-event", *[f"stored-{i}" for i in range(60)]])
+    store = JsonlSessionStore(tmp_path / "data", id_factory=lambda: next(ids))
+    with store.create(tmp_path) as session:
+        first_agent = Agent(
+            model=FakeModel([response(""), response("第一次回答")]),
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-1", "turn-1"]).__next__,
+            session=session,
+        )
+        assert asyncio.run(first_agent.run("第一次任务")).answer == "第一次回答"
+        first_completed = next(
+            record.event_id
+            for record in reversed(session.records)
+            if record.kind == "run_completed"
+        )
+        empty_assistant = next(
+            record.event_id
+            for record in session.records
+            if record.kind == "message"
+            and record.payload["role"] == "assistant"
+            and record.payload["content"] == ""
+        )
+
+    second_model = FakeModel([response("第二次回答")])
+    with store.fork_latest(tmp_path, first_completed) as session:
+        second_agent = Agent(
+            model=second_model,
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-2", "turn-2"]).__next__,
+            session=session,
+        )
+        assert asyncio.run(second_agent.run("第二次任务")).answer == "第二次回答"
+
+    second_request = second_model.requests[0]
+    assert [message.role for message in second_request.messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert [message.content for message in second_request.messages[1:]] == [
+        "第一次任务",
+        "",
+        second_request.messages[3].content,
+        "第一次回答",
+        "第二次任务",
+    ]
+    assert "没有工具调用" in second_request.messages[3].content
+
+    third_model = FakeModel([response("第三次回答")])
+    with store.fork_latest(tmp_path, empty_assistant) as session:
+        third_agent = Agent(
+            model=third_model,
+            tools=registry_for(StubExecutor()),
+            environment="test",
+            config=config(),
+            id_factory=iter(["run-3", "turn-3"]).__next__,
+            session=session,
+        )
+        assert asyncio.run(third_agent.run("第三次任务")).answer == "第三次回答"
+
+    assert [message.content for message in third_model.requests[0].messages[1:]] == [
+        "第一次任务",
+        "",
+        "第三次任务",
+    ]
+    with store.resume_latest(tmp_path) as check:
+        run_ids = {
+            record.run_id for record in check.records if record.kind == "run_started"
+        }
+        assert run_ids == {"run-1", "run-2", "run-3"}
+        assert sum(record.kind == "branch_selected" for record in check.records) == 2
+        assert [message.content for message in check.messages] == [
+            "第一次任务",
+            "",
+            "第三次任务",
+            "第三次回答",
+        ]

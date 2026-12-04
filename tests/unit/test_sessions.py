@@ -255,3 +255,188 @@ def test_failed_append_does_not_advance_in_memory_chain(
         assert len(writer.records) == 1
         assert writer.records[-1].event_id == "event-1"
         assert writer.messages == ()
+
+
+def complete_run(writer: SessionWriter, run_id: str, task: str) -> None:
+    writer.append_event(
+        RunStarted(run_id=run_id, turn_id=f"turn-{run_id}", sequence=1, task=task)
+    )
+    writer.append_message(
+        Message(role="user", content=task),
+        run_id=run_id,
+        turn_id=f"turn-{run_id}",
+    )
+    writer.append_event(
+        RunCompleted(
+            run_id=run_id,
+            turn_id=f"turn-{run_id}",
+            sequence=2,
+            answer=f"{task}完成",
+            steps=1,
+        )
+    )
+
+
+def test_fork_from_historical_message_preserves_original_bytes(
+    tmp_path: Path,
+) -> None:
+    store = store_for(tmp_path, [f"event-{index}" for index in range(9)])
+    with store.create(tmp_path) as writer:
+        complete_run(writer, "run-1", "第一次任务")
+        path = writer.path
+    original = path.read_bytes()
+    original_records = [
+        json.loads(line) for line in original.decode("utf-8").splitlines()
+    ]
+    fork_target = next(
+        item["event_id"]
+        for item in original_records
+        if item["kind"] == "message" and item["payload"]["role"] == "user"
+    )
+    original_active_id = original_records[-1]["event_id"]
+
+    with store.fork_latest(tmp_path, fork_target) as forked:
+        assert forked.active_event_id == fork_target
+        assert [message.content for message in forked.messages] == ["第一次任务"]
+        complete_run(forked, "run-2", "旁支任务")
+
+    updated = path.read_bytes()
+    assert updated.startswith(original)
+    assert len(updated) > len(original)
+    records = [json.loads(line) for line in updated.decode("utf-8").splitlines()]
+    selection = records[len(original_records)]
+    assert selection["kind"] == "branch_selected"
+    assert selection["parent_id"] == original_active_id
+    assert selection["payload"] == {
+        "target_event_id": fork_target,
+        "reason": "fork",
+    }
+    assert selection["run_id"] is None
+    assert selection["turn_id"] is None
+    assert records[len(original_records) + 1]["parent_id"] == fork_target
+
+    with store.resume_latest(tmp_path) as restored:
+        assert restored.active_event_id == "event-8"
+        assert [message.content for message in restored.messages] == [
+            "第一次任务",
+            "旁支任务",
+        ]
+    assert path.read_bytes() == updated
+
+
+def test_switch_back_to_old_leaf_survives_restart(tmp_path: Path) -> None:
+    store = store_for(tmp_path, [f"event-{index}" for index in range(10)])
+    with store.create(tmp_path) as writer:
+        complete_run(writer, "run-1", "主线任务")
+        path = writer.path
+    with store.fork_latest(tmp_path, "event-3") as forked:
+        complete_run(forked, "run-2", "旁支任务")
+    before_switch = path.read_bytes()
+
+    with store.switch_latest(tmp_path, "event-4") as switched:
+        assert switched.active_event_id == "event-4"
+        assert [message.content for message in switched.messages] == ["主线任务"]
+        selection = switched.records[-1]
+        assert selection.kind == "branch_selected"
+        assert selection.payload == {
+            "target_event_id": "event-4",
+            "reason": "switch",
+        }
+    assert path.read_bytes().startswith(before_switch)
+
+    with store.resume_latest(tmp_path) as restored:
+        assert restored.active_event_id == "event-4"
+        assert [message.content for message in restored.messages] == ["主线任务"]
+        assert sum(record.kind == "message" for record in restored.records) == 2
+    assert len(list((tmp_path / "data" / "sessions").glob("*.jsonl"))) == 1
+
+
+def test_unknown_fork_target_does_not_append_or_leave_lock(tmp_path: Path) -> None:
+    store = store_for(tmp_path, ["session-1", "event-1", "event-2"])
+    with store.create(tmp_path) as writer:
+        path = writer.path
+    original = path.read_bytes()
+
+    with pytest.raises(SessionNotFoundError, match="不存在"):
+        store.fork_latest(tmp_path, "missing")
+
+    assert path.read_bytes() == original
+    assert not Path(f"{path}.lock").exists()
+
+
+def test_switch_to_non_leaf_is_rejected_without_appending(tmp_path: Path) -> None:
+    store = store_for(tmp_path, [f"event-{index}" for index in range(5)])
+    with store.create(tmp_path) as writer:
+        complete_run(writer, "run-1", "任务")
+        path = writer.path
+    original = path.read_bytes()
+
+    with pytest.raises(SessionRecoveryError, match="叶"):
+        store.switch_latest(tmp_path, "event-3")
+
+    assert path.read_bytes() == original
+    assert not Path(f"{path}.lock").exists()
+
+
+@pytest.mark.parametrize("method_name", ["fork_latest", "switch_latest"])
+def test_blank_selection_target_is_rejected(tmp_path: Path, method_name: str) -> None:
+    store = store_for(tmp_path, ["session-1", "event-1"])
+    with store.create(tmp_path) as writer:
+        path = writer.path
+    original = path.read_bytes()
+
+    with pytest.raises(SessionNotFoundError, match="不能为空"):
+        getattr(store, method_name)(tmp_path, "  ")
+
+    assert path.read_bytes() == original
+    assert not Path(f"{path}.lock").exists()
+
+
+def test_explicit_fork_can_leave_failed_active_branch(tmp_path: Path) -> None:
+    store = store_for(tmp_path, [f"event-{index}" for index in range(6)])
+    with store.create(tmp_path) as writer:
+        writer.append_event(
+            RunStarted(run_id="run-1", turn_id="turn-1", sequence=1, task="任务")
+        )
+        writer.append_message(
+            Message(role="user", content="任务"), run_id="run-1", turn_id="turn-1"
+        )
+        writer.append_event(
+            RunFailed(
+                run_id="run-1",
+                turn_id="turn-1",
+                sequence=2,
+                error_type="ModelError",
+                message="offline",
+            )
+        )
+        path = writer.path
+    with pytest.raises(SessionRecoveryError, match="正常完成"):
+        store.resume_latest(tmp_path)
+
+    with store.fork_latest(tmp_path, "event-3") as forked:
+        assert forked.active_event_id == "event-3"
+        assert [message.content for message in forked.messages] == ["任务"]
+    assert not Path(f"{path}.lock").exists()
+
+
+def test_failed_selection_append_does_not_advance_active_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = store_for(tmp_path, [f"event-{index}" for index in range(7)])
+    with store.create(tmp_path) as writer:
+        complete_run(writer, "run-1", "任务")
+        original_records = writer.records
+        original_active = writer.active_event_id
+        original_messages = writer.messages
+
+        def fail_fsync(_: int) -> None:
+            raise OSError("disk unavailable")
+
+        monkeypatch.setattr("coding_agent.sessions.os.fsync", fail_fsync)
+        with pytest.raises(OSError, match="disk unavailable"):
+            writer.select("event-3", reason="fork")
+
+        assert writer.records == original_records
+        assert writer.active_event_id == original_active
+        assert writer.messages == original_messages

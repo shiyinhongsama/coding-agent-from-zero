@@ -6,11 +6,14 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–12 章已发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–12 章已发布，第 13 章已本地实现、尚未发布）**。当前包括：
 
-- 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳和可校验的线性 parent 链
+- 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
+- 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
+- `branch_selected` 只追加 fork／switch 导航事实，不成为内容节点或模型消息；支持 `--fork EVENT_ID` 与 `--switch EVENT_ID`
+- 从 Run 中间分叉后以新 Run／Turn 继续；普通 `--resume` 仍拒绝失败、取消和未完成活动路径，分支不回滚文件或 Git、不重放工具
 - `SessionSink` 分离持久消息与八类运行事件，完整保留 Usage、ToolCall、ToolResult 和空响应内部反馈
-- UTF-8 单行 JSON 只追加写入，`flush()`／`fsync()` 成功后才推进内存记录；同一会话以相邻锁文件拒绝第二个 Writer
+- UTF-8 单行 JSON 只追加写入，`flush()`／`fsync()` 成功后才推进内存树与原始记录；同一会话以相邻锁文件拒绝第二个 Writer
 - Windows／macOS／Linux 用户数据目录及 `CODING_AGENT_DATA_DIR` 覆盖；默认新会话，`--resume` 只恢复当前工作区最近正常完成的会话
 - 类型化内存运行事件、独立 Run／Turn ID、严格递增序号和 Step 关联
 - 同步多消费者 EventDispatcher，支持幂等退订、快照广播和失败／取消互斥终态
@@ -38,6 +41,8 @@
 - 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试，包括真实父子进程清理
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
+
+第 13 章验证记录：默认全量为 **290 项通过、7 项跳过**；离线筛选为 **290 项通过、5 项跳过、2 项取消选择**。5 项 Workspace 跳过均因 Windows 符号链接权限，默认全量另外跳过 2 项真实模型测试。会话树目标测试 21 项通过，会话树与存储目标测试 40 项通过，编解码与既有 Agent 回归 56 项通过，Agent／CLI 完整目标测试 71 项通过；两进程普通恢复与三进程创建／分叉／切换场景共 2 项通过，验证原始字节前缀、活动消息隔离、单 JSONL 和无遗留锁。`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含互斥的 `--resume`、`--fork`、`--switch`；书籍构建报告无问题，第 13 章 HTML 和两张 SVG 均存在且 SVG 通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。本章尚未提交或推送，真实模型、本章 CI 和 Pages 未验证。
 
 第 12 章验证记录：默认全量为 **250 项通过、7 项跳过**；离线筛选为 **250 项通过、5 项跳过、2 项取消选择**。5 项 Workspace 跳过均因 Windows 符号链接权限，默认全量另外跳过 2 项真实模型测试。编解码目标测试 18 项通过，记录与存储目标测试 29 项通过，Agent／事件／存储目标回归 53 项通过，完整 CLI 与跨进程场景 24 项通过。两个独立 Python 进程已验证第一进程正常完成后，第二进程能恢复当前工作区消息并以新 Run 回答，目录中只有一个 JSONL 且没有遗留锁。`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含 `--resume`；书籍构建报告无问题，第 12 章 HTML 和两张 SVG 均存在且 SVG 通过 XML 解析。实现提交 `1f6d008` 的 CI 运行 `47345357447` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口、Ruff、离线测试和书籍构建；Publish book 运行 `47345357467` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证；本章真实模型未验证。
 
@@ -73,8 +78,9 @@
 10. [异步化、取消与进程清理](book/foundations/10-async-cancellation.md)
 11. [事件协议：分离运行事实与模型消息](book/foundations/11-event-protocol.md)
 12. [JSONL 会话与断点恢复](book/core/12-jsonl-session-resume.md)
+13. [会话树、分叉与分支切换](book/core/13-session-tree-branching.md)
 
-第 12 章已实现并发布版本化 JSONL 与最近会话恢复；M3 的会话树、统一权限、隔离执行与崩溃恢复仍未实现。
+第 13 章已在本地实现同一 JSONL 会话树、活动路径恢复与 fork／switch，但尚未提交、推送或发布；M3 的统一权限、隔离执行与崩溃恢复仍未实现。
 
 ## 本地阅读
 
@@ -119,10 +125,17 @@ uv run coding-agent --prompt "读取代码并运行相关测试" --allow-shell
 uv run coding-agent --prompt "修改代码并运行相关测试" --allow-write --allow-shell
 ```
 
-每次调用默认创建新会话。显式恢复当前工作区最近修改且正常完成的会话：
+每次调用默认创建新会话。`--resume`、`--fork` 与 `--switch` 互斥：
 
 ```bash
+# 恢复当前工作区最近修改且正常完成的活动路径。
 uv run coding-agent --prompt "继续上一个任务" --resume
+
+# 从任意历史内容节点分叉。
+uv run coding-agent --prompt "从历史节点尝试另一种方案" --fork EVENT_ID
+
+# 切换到已有内容叶继续。
+uv run coding-agent --prompt "回到另一个分支继续" --switch EVENT_ID
 ```
 
 也可以使用同一个入口函数：
@@ -131,7 +144,7 @@ uv run coding-agent --prompt "继续上一个任务" --resume
 uv run python -m coding_agent --help
 ```
 
-`--resume` 只加载历史消息并创建新 Run／Turn，不会自动续跑失败、取消或中断的工具。会话默认位于平台用户数据目录，可用 `CODING_AGENT_DATA_DIR` 覆盖；其中可能包含提示词、代码、工具参数、命令输出和绝对路径，且未脱敏，不要直接公开或提交真实会话文件。
+EVENT_ID 目前来自会话 JSONL 记录，本章没有交互式节点浏览器。三个恢复参数都只加载活动路径消息并创建新 Run／Turn，不会自动续跑失败、取消或中断的工具；fork／switch 不回滚工作区文件或 Git，也不重放旧工具。普通 `--resume` 仍要求活动路径最后正常完成。会话默认位于平台用户数据目录，可用 `CODING_AGENT_DATA_DIR` 覆盖；其中可能包含提示词、代码、工具参数、命令输出和绝对路径，且未脱敏，不要直接公开或提交真实会话文件。
 
 `--allow-write` 与 `--allow-shell` 互不隐含，二者都不是沙箱或完整审批机制。请只在临时目录或可信仓库中使用。
 

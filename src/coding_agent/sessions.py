@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from coding_agent.errors import (
     SessionError,
@@ -26,13 +26,13 @@ from coding_agent.messages import Message
 from coding_agent.session_records import (
     FORMAT_VERSION,
     SessionRecord,
-    decode_message,
     encode_message,
     event_from_record,
     event_to_payload,
     record_from_json,
     record_to_json,
 )
+from coding_agent.session_tree import SessionTree
 
 
 def _new_id() -> str:
@@ -118,7 +118,7 @@ class SessionWriter(SessionSink):
         clock: Callable[[], datetime],
         lock: _SessionLock,
         records: tuple[SessionRecord, ...] = (),
-        messages: tuple[Message, ...] = (),
+        tree: SessionTree | None = None,
     ) -> None:
         self.session_id = session_id
         self.workspace = workspace
@@ -127,13 +127,16 @@ class SessionWriter(SessionSink):
         self._clock = clock
         self._lock = lock
         self._records = list(records)
-        self._messages = list(messages)
-        self._parent_id = records[-1].event_id if records else None
+        self._tree = SessionTree(records) if tree is None else tree
         self._closed = False
 
     @property
+    def active_event_id(self) -> str:
+        return self._tree.active_event_id
+
+    @property
     def messages(self) -> tuple[Message, ...]:
-        return tuple(self._messages)
+        return self._tree.messages
 
     @property
     def records(self) -> tuple[SessionRecord, ...]:
@@ -144,8 +147,8 @@ class SessionWriter(SessionSink):
         *,
         kind: str,
         payload: dict[str, object],
-        run_id: str,
-        turn_id: str,
+        run_id: str | None,
+        turn_id: str | None,
     ) -> SessionRecord:
         if self._closed:
             raise SessionError("会话 Writer 已关闭")
@@ -153,7 +156,7 @@ class SessionWriter(SessionSink):
             format_version=FORMAT_VERSION,
             session_id=self.session_id,
             event_id=self._id_factory(),
-            parent_id=self._parent_id,
+            parent_id=self.active_event_id,
             run_id=run_id,
             turn_id=turn_id,
             timestamp=self._clock().astimezone(UTC).isoformat(),
@@ -164,25 +167,26 @@ class SessionWriter(SessionSink):
     def _append(self, record: SessionRecord) -> None:
         if self._closed:
             raise SessionError("会话 Writer 已关闭")
+        self._tree.validate_append(record)
         line = record_to_json(record) + "\n"
         with self.path.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write(line)
             stream.flush()
             os.fsync(stream.fileno())
+        self._tree.commit(record)
         self._records.append(record)
-        self._parent_id = record.event_id
 
     def append_message(self, message: Message, *, run_id: str, turn_id: str) -> None:
         if message.role == "system":
             raise ValueError("system 消息不持久化")
-        record = self._record(
-            kind="message",
-            payload=encode_message(message),
-            run_id=run_id,
-            turn_id=turn_id,
+        self._append(
+            self._record(
+                kind="message",
+                payload=encode_message(message),
+                run_id=run_id,
+                turn_id=turn_id,
+            )
         )
-        self._append(record)
-        self._messages.append(decode_message(encode_message(message)))
 
     def append_event(self, event: AgentEvent) -> None:
         kind, payload = event_to_payload(event)
@@ -192,6 +196,20 @@ class SessionWriter(SessionSink):
                 payload=payload,
                 run_id=event.run_id,
                 turn_id=event.turn_id,
+            )
+        )
+
+    def select(self, event_id: str, *, reason: Literal["fork", "switch"]) -> None:
+        if reason == "fork":
+            self._tree.require_fork_target(event_id)
+        else:
+            self._tree.require_switch_target(event_id)
+        self._append(
+            self._record(
+                kind="branch_selected",
+                payload={"target_event_id": event_id, "reason": reason},
+                run_id=None,
+                turn_id=None,
             )
         )
 
@@ -271,48 +289,46 @@ class JsonlSessionStore:
             raise SessionFormatError(f"会话版本头缺少 workspace: {path}")
         return header
 
-    def _load(
-        self, path: Path
-    ) -> tuple[tuple[SessionRecord, ...], tuple[Message, ...]]:
+    def _load(self, path: Path) -> tuple[tuple[SessionRecord, ...], SessionTree]:
         with path.open(encoding="utf-8") as stream:
             records = tuple(record_from_json(line) for line in stream if line.strip())
         if not records or records[0].kind != "session_header":
             raise SessionFormatError("会话首行必须是版本头")
         header = records[0]
-        if header.parent_id is not None:
-            raise SessionFormatError("版本头 parent_id 必须为 null")
-        if header.run_id is not None or header.turn_id is not None:
-            raise SessionFormatError("版本头不能包含 run_id 或 turn_id")
         workspace = header.payload.get("workspace")
         if not isinstance(workspace, str) or not workspace.strip():
             raise SessionFormatError("会话版本头缺少 workspace")
 
-        session_id = header.session_id
-        seen: set[str] = set()
-        previous_id: str | None = None
-        messages: list[Message] = []
+        tree = SessionTree()
+        for index, record in enumerate(records):
+            if index and record.kind not in {
+                "message",
+                "branch_selected",
+                "session_header",
+            }:
+                event_from_record(record)
+            tree.validate_append(record)
+            tree.commit(record)
+        return records, tree
+
+    @staticmethod
+    def _validate_resumable(tree: SessionTree) -> None:
         active_run: str | None = None
         last_terminal: str | None = None
-        for index, record in enumerate(records):
-            if record.session_id != session_id or record.event_id in seen:
-                raise SessionFormatError("会话 ID 不一致或 event_id 重复")
-            if record.parent_id != previous_id:
-                raise SessionFormatError("会话 parent_id 线性链断裂")
-            if index and (not record.run_id or not record.turn_id):
-                raise SessionFormatError("非版本头必须包含 run_id 和 turn_id")
-            seen.add(record.event_id)
-            previous_id = record.event_id
-            if index == 0:
-                continue
+        run_reset_index = tree.run_reset_index
+        for index, record in enumerate(tree.active_path):
             if record.kind == "message":
-                messages.append(decode_message(record.payload))
                 continue
-
             event = event_from_record(record)
             if isinstance(event, RunStarted):
-                if active_run is not None:
+                starts_after_selection = (
+                    run_reset_index is not None and index >= run_reset_index
+                )
+                if active_run is not None and not starts_after_selection:
                     raise SessionFormatError("会话包含嵌套 Run")
                 active_run = event.run_id
+                if starts_after_selection:
+                    run_reset_index = None
             elif isinstance(event, RunCompleted | RunFailed | RunCancelled):
                 if active_run != event.run_id:
                     raise SessionFormatError("运行终态与活动 Run 不匹配")
@@ -323,9 +339,10 @@ class JsonlSessionStore:
             raise SessionRecoveryError("会话包含未完成的 Run")
         if last_terminal in {"run_failed", "run_cancelled"}:
             raise SessionRecoveryError("本章只自动恢复最后正常完成的会话")
-        return records, tuple(messages)
 
-    def resume_latest(self, workspace: Path) -> SessionWriter:
+    def _open_latest(
+        self, workspace: Path, *, require_resumable: bool
+    ) -> SessionWriter:
         resolved_workspace = workspace.expanduser().resolve()
         candidates: list[tuple[int, str, Path]] = []
         for path in self.sessions_dir.glob("*.jsonl"):
@@ -342,17 +359,47 @@ class JsonlSessionStore:
         lock = _SessionLock(Path(f"{path}.lock"))
         lock.acquire()
         try:
-            records, messages = self._load(path)
+            records, tree = self._load(path)
+            if require_resumable:
+                self._validate_resumable(tree)
+            writer = SessionWriter(
+                session_id=session_id,
+                workspace=resolved_workspace,
+                path=path,
+                id_factory=self._id_factory,
+                clock=self._clock,
+                lock=lock,
+                records=records,
+                tree=tree,
+            )
         except BaseException:
             lock.release()
             raise
-        return SessionWriter(
-            session_id=session_id,
-            workspace=resolved_workspace,
-            path=path,
-            id_factory=self._id_factory,
-            clock=self._clock,
-            lock=lock,
-            records=records,
-            messages=messages,
-        )
+        return writer
+
+    def resume_latest(self, workspace: Path) -> SessionWriter:
+        return self._open_latest(workspace, require_resumable=True)
+
+    def _select_latest(
+        self,
+        workspace: Path,
+        event_id: str,
+        *,
+        reason: Literal["fork", "switch"],
+    ) -> SessionWriter:
+        target_id = event_id.strip()
+        if not target_id:
+            raise SessionNotFoundError("会话内容节点不能为空")
+        writer = self._open_latest(workspace, require_resumable=False)
+        try:
+            writer.select(target_id, reason=reason)
+        except BaseException:
+            writer.close()
+            raise
+        return writer
+
+    def fork_latest(self, workspace: Path, event_id: str) -> SessionWriter:
+        return self._select_latest(workspace, event_id, reason="fork")
+
+    def switch_latest(self, workspace: Path, event_id: str) -> SessionWriter:
+        return self._select_latest(workspace, event_id, reason="switch")
