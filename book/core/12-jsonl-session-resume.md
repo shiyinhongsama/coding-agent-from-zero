@@ -536,8 +536,9 @@ system → user → assistant → user
 - 模块入口 `python -m coding_agent --help` 已通过，帮助包含 `--resume`，没有分叉或指定 session ID 参数。
 - 书籍构建报告 **No issues found**；本章 HTML 和两张 SVG 均存在，两张 SVG 均通过 XML 解析。
 - 本机 console 入口仍被既有 `.pth` GBK 解码问题阻断，**未验证**。
-- 真实模型、CI、GitHub Pages：**未验证**。
-- 本章尚未提交或推送，不宣称已经发布。
+- 实现提交 `1f6d008` 的 CI 运行 `47345357447` 已通过，Ubuntu 和 Windows 的 console／module 入口、Ruff、离线测试和书籍构建全部成功。
+- Publish book 运行 `47345357467` 的构建与 Pages 部署均成功，线上本章正文和两张 SVG 已核对。
+- 真实模型：**未验证**。
 
 本机既有 `.pth` GBK 解码问题会阻断普通 `uv run` 入口，因此上述 pytest、Ruff、模块入口和书籍构建使用项目既定的 `python -S -m ...` 与显式 `PYTHONPATH` 替代命令执行；没有修复无关环境。
 
@@ -630,7 +631,8 @@ with TemporaryDirectory() as temporary:
 - [x] 恢复消息而不是重放旧工具，新提示使用新 Run／Turn。
 - [x] 空响应内部反馈也能跨进程恢复。
 - [x] CLI 默认新会话，`--resume` 显式恢复，stdout 契约不变。
-- [ ] 真实模型、CI 和 Pages：本章尚未验证。
+- [x] CI 和 GitHub Pages 已验证：Ubuntu／Windows CI 通过，线上正文和两张 SVG 已核对。
+- [ ] 真实模型：本章尚未验证。
 - [ ] 会话树、分叉、统一权限、Executor 多后端和崩溃副作用恢复：留给第 13–16 章。
 
 下一章才会把线性历史扩展成会话树。届时可以讨论活动分支与历史分叉，但仍必须保留本章已经建立的原始记录不可改写原则。

@@ -1567,7 +1567,7 @@ Expected: 只出现本计划 File Map 中第 12 章相关文件；`site/`、`.ve
 
 ## Implementation Record
 
-实施日期：2026-12-04。本章只在本地工作树完成，未执行 `git commit` 或 `git push`，未发布，也不据此宣称 M3 已验收。
+实施日期：2026-12-04。实现提交 `1f6d008` 已推送到 `main`，第 12 章已发布；M3 尚未验收。
 
 ### 交付内容
 
@@ -1600,6 +1600,8 @@ PYTHONPATH='C:/Users/shiyi/OneDrive/文档/Kimi/Workspaces/从0构建编码智�
 - `git diff --check` 无空白错误，仅报告 Git 的 LF／CRLF 工作副本提示；`git status --short` 只列出本章代码、测试、书籍、图片、计划及同步文档，没有 `site/`、虚拟环境、缓存、真实 JSONL 会话或锁文件。
 - 对仓库执行 API Key 常见形态与私钥头模式检查，无匹配；没有将真实密钥写入本章文件。
 
-### 保留的未验证范围
+### 发布验证与保留范围
 
-真实模型、本机 console 入口、CI 和 GitHub Pages 均未在本章验证。本章未提交、未推送、未发布；后续章节的分叉、权限矩阵、Executor 多后端与崩溃恢复等能力未提前实现。
+- 实现提交 `1f6d008` 已推送到 `main`。CI 运行 `47345357447` 已成功，Ubuntu 与 Windows 的 console／module 入口、Ruff、离线测试和书籍构建步骤均通过。
+- Publish book 运行 `47345357467` 已成功，build 和 deploy 两个作业均通过；线上第 12 章正文和两张 SVG 已实际读取核对。
+- 真实模型和本机 console 入口仍未验证。后续章节的分叉、权限矩阵、Executor 多后端与崩溃恢复等能力未提前实现，M3 尚未验收。
