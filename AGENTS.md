@@ -10,7 +10,7 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–14 章已发布，第 15 章已完成本地实现，尚未发布）
+## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–15 章已发布）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
@@ -30,7 +30,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 14 章已新增 `permissions.py`、`project_permissions.py` 和统一权限入口，并已发布。七个内置工具始终注册并显式声明 READ／WRITE／SHELL；有效调用按“JSON／Schema → Approval Service → PermissionChecked 审计 → handler”执行。规则优先级固定为 `deny > ask > allow`，与书写顺序无关；read-only 硬拒绝写入和 Shell，supervised 默认逐次询问写入和 Shell，非交互环境失败关闭。autonomous 必须显式使用本次 `--trust-workspace`，写入默认允许，Shell 只接受完整 command 字符串的精确 allow，危险标记继续拒绝；旧 `--allow-shell` 在 autonomous 下属于配置错误。项目规则仅在信任后读取 `.coding-agent/permissions.toml`，严格校验 UTF-8、TOML、字段、类型、65,536 字节上限、普通文件与最终符号链接；信任不持久化，也不跨恢复、fork、switch 或进程传播。PermissionChecked 是第九类运行事件和会话树内容节点，不进入模型消息；FORMAT_VERSION 仍为 1，并已在 `session_tree.py` 的 `_CONTENT_KINDS` 注册新 kind。审批摘要不含完整写入或编辑参数，每次 ask 重新审批，取消审计后重新抛出 CancelledError，不伪造工具结果。统一权限、Workspace、危险标记和信任均不是沙箱，本章不提供无人值守 autonomous。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-14-permissions-and-trust.md`。七类综合权限场景通过；默认全量 358 项通过、7 项跳过，离线筛选 358 项通过、5 项跳过、2 项取消选择，5 项符号链接跳过均因 Windows 权限。全仓 Ruff、模块入口和书籍构建通过，本章 HTML 及源目录和 `site/` 中两张 SVG 均通过解析。实现提交 `0d85003` 的 CI 运行 `47482938673` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47482938714` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对。本机 console 仍因既有 `.pth` GBK 解码错误退出，未验证；真实模型和真实终端人工输入未验证。
 
-第 15 章已复用既有 Executor Protocol，并新增 `docker_executor.py`。`build_tools()` 与 CLI 后端工厂现在消费 Executor；默认 local，Docker 使用 `python:3.12-alpine` 和 `--pull never`，每次命令创建唯一命名的临时 Linux 容器。固定无网络、只读根、cap-drop、no-new-privileges、PIDs／内存／CPU 限制、init 和 64 MiB tmpfs `/tmp`；仅 resolved Workspace 可写挂载到 `/workspace`，POSIX 使用当前 UID/GID。Docker CLI 与容器均不隐式继承 API Key。正常退出由 `--rm` 清理，超时和取消按名称 `docker rm --force`；超时清理后返回结构化结果，取消清理后重新抛出，清理失败不伪装成功。非交互 autonomous＋local 在创建会话前退出 2，交互 local autonomous 保持兼容。权限、事件、会话树、CommandJournal 和 finish 路径不变。真实 Docker 测试使用 `docker` marker 与 `CODING_AGENT_RUN_DOCKER_TESTS=1`，默认跳过；CI 仅 Ubuntu 显式拉取镜像并运行。默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择。全仓 Ruff、模块入口、非交互失败关闭、书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本机没有 Docker CLI，真实 Docker、CI 和 Pages 未验证，本章尚未提交或发布。
+第 15 章已复用既有 Executor Protocol，并新增 `docker_executor.py`。`build_tools()` 与 CLI 后端工厂现在消费 Executor；默认 local，Docker 使用 `python:3.12-alpine` 和 `--pull never`，每次命令创建唯一命名的临时 Linux 容器。固定无网络、只读根、cap-drop、no-new-privileges、PIDs／内存／CPU 限制、init 和 64 MiB tmpfs `/tmp`；仅 resolved Workspace 可写挂载到 `/workspace`，POSIX 使用当前 UID/GID。Docker CLI 与容器均不隐式继承 API Key。正常退出由 `--rm` 清理，超时和取消按名称 `docker rm --force`；超时清理后返回结构化结果，取消清理后重新抛出，清理失败不伪装成功。非交互 autonomous＋local 在创建会话前退出 2，交互 local autonomous 保持兼容。权限、事件、会话树、CommandJournal 和 finish 路径不变。真实 Docker 测试使用 `docker` marker 与 `CODING_AGENT_RUN_DOCKER_TESTS=1`，默认跳过；CI 仅 Ubuntu 显式拉取镜像并运行。默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择。全仓 Ruff、模块入口、非交互失败关闭、书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本机没有 Docker CLI，本机真实 Docker 未验证。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 的镜像拉取与真实 Docker 集成测试步骤成功。Publish book 运行 `47498222560` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
 
 第 10 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-10-async-cancellation.md`。当前本地基线为离线筛选 195 项通过、5 项跳过、2 项取消选择；默认全量 195 项通过、7 项跳过。Windows 本机真实父子进程树超时与取消清理测试已通过。静态检查、格式检查和模块入口帮助通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `47144026774` 的构建和 Pages 部署均成功，线上第 10 章正文和两张 SVG 均已核对。POSIX 分支已有 Ubuntu CI 验证，但 POSIX 本机验证未执行；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。第 10 章真实模型与真实终端 Ctrl+C 仍未验证；不得把历史章节或其他环境的发布结果写成本机结果。
 
@@ -42,7 +42,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 9 章已经完成同类验证。
 
-第 14 章已发布；第 15 章“Executor 抽象与 Docker 隔离”已完成本地实现、正文与配图，尚未提交或发布。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。第 16 章尚未开始，开始前必须有对应书面实施计划。第 13 章的会话树只改变模型历史，第 14 章的统一权限不等于工作区回滚或工具副作用撤销，第 15 章的 Docker 隔离也不等于自动崩溃恢复或绝对安全边界。不要提前实现或搭建后续章节的空目录与骨架，包括崩溃恢复、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
+第 14 章和第 15 章均已发布。第 15 章“Executor 抽象与 Docker 隔离”的实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。第 16 章尚未开始，开始前必须有对应书面实施计划。第 13 章的会话树只改变模型历史，第 14 章的统一权限不等于工作区回滚或工具副作用撤销，第 15 章的 Docker 隔离也不等于自动崩溃恢复或绝对安全边界。不要提前实现或搭建后续章节的空目录与骨架，包括崩溃恢复、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
 
 ## 核心原则
 

@@ -426,9 +426,9 @@ uv run pytest -m docker -q
 Remove-Item Env:CODING_AGENT_RUN_DOCKER_TESTS
 ```
 
-本机执行 `docker version` 得到 `docker: command not found`，退出码 127。因此真实测试文件当前为 **2 项跳过**，真实 Docker 行为 **未验证**；没有安装 Docker、拉取镜像或用替身结果替代它。
+本机执行 `docker version` 得到 `docker: command not found`，退出码 127。因此本机真实测试文件当前为 **2 项跳过**，本机真实 Docker 行为 **未验证**；没有在本机安装 Docker、拉取镜像或用替身结果替代它。
 
-CI 与书籍工作流的普通测试改为排除 `live` 和 `docker`。CI 仅 Ubuntu 显式拉取镜像并运行 Docker 测试；这些配置已经写入，但本轮 CI **尚未运行**，不能记为通过。
+CI 与书籍工作流的普通测试排除 `live` 和 `docker`，CI 仅 Ubuntu 显式拉取镜像并运行 Docker 测试。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过；Ubuntu 的 `Pull chapter Docker image` 与 `Run real Docker integration tests` 步骤均成功。Publish book 运行 `47498222560` 的构建与 Pages 部署也已成功。
 
 当前离线全量结果：**370 项通过、5 项跳过、4 项取消选择**。5 项跳过仍为 Windows 符号链接权限，4 项取消选择分别是 2 项真实模型与 2 项真实 Docker 测试。
 
@@ -525,7 +525,7 @@ printf fixed > result.txt
 
 ## 本章检查点
 
-本章代码、测试、正文和两张原创 SVG 已完成本地实现；**尚未提交、推送或发布**。
+本章代码、测试、正文和两张原创 SVG 已提交、推送并发布。实现提交为 `8538c42`。
 
 - DockerExecutor 单元测试：7 项通过；与 ShellExecutor 回归合计 15 项通过。
 - CLI 与权限综合回归：51 项通过；跨后端综合场景：1 项通过。
@@ -536,8 +536,9 @@ printf fixed > result.txt
 - 非交互 autonomous＋local 最小配置：退出 2，错误写入 stderr，未创建会话目录；使用占位配置，没有调用模型或 Docker。
 - 本机 console 入口：仍因既有 `.pth` GBK 解码错误退出，未验证。
 - 书籍构建：报告 `No issues found`；第 15 章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。
-- 本机真实 Docker：未验证，`docker version` 返回 command not found；真实测试文件 2 项跳过。
-- CI：配置已更新，仅 Ubuntu 显式拉取镜像并运行 Docker 测试；本轮尚未运行，Pages 未发布。
+- 本机真实 Docker：未验证，`docker version` 返回 command not found；真实测试文件 2 项跳过。该事实不代表 CI 未运行真实容器。
+- CI 运行 `47498222561`：Ubuntu 与 Windows 均成功，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 的显式镜像拉取与真实 Docker 集成测试步骤成功。
+- Publish book 运行 `47498222560`：构建与 Pages 部署成功；线上第 15 章正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
 - 第 16 章崩溃恢复与副作用不重放：尚未实现；M3 未验收。
 
 下一章将处理更棘手的事实：进程可能在工具已经产生副作用、结果却尚未持久化时崩溃。隔离可以缩小影响范围，但不能替代恢复协议，更不能让未知副作用被静默重放。

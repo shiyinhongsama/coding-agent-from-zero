@@ -735,3 +735,15 @@ Expected: 默认全量 PASS，2 项 live 与 2 项 docker SKIP，既有 Windows 
 - API Key 样式扫描：未发现匹配。测试只保留 `must-not-leak` 等明确占位符。
 - 本机 `docker version`：`docker: command not found`，退出码 127；真实 Docker 未验证。CI 与 Pages 未运行，本章未提交、未推送、未发布。
 - 第 16 章崩溃恢复与副作用不重放未实现，M3 未验收。
+
+
+---
+
+## 首次发布记录（2026-12-05）
+
+- 实现提交：`8538c42a6e246405a4a00b47e814fc4310c5908f`（`Add chapter 15 Docker executor isolation`），已通过代理推送到 `origin/main`。
+- CI 运行 `47498222561`：Success；Ubuntu 与 Windows 作业均成功。
+- Ubuntu 作业 `145606078249`：所有步骤成功，包括 `Pull chapter Docker image` 和 `Run real Docker integration tests`。
+- Publish book 运行 `47498222560`：Success；build 用时 25 秒，deploy 用时 11 秒。
+- 已核对线上第 15 章正文与路线页；线上两张 SVG 已下载并通过 XML 解析。
+- 上述结果不表示本机已经安装或运行 Docker；本机真实 Docker 与 console 入口仍未验证。

@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–14 章已发布，第 15 章已完成本地实现，尚未发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–15 章已发布）**。当前包括：
 
 - 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
 - 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
@@ -52,7 +52,7 @@
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
 
-第 15 章本地验证记录：默认全量收集 379 项，**370 项通过、9 项跳过**；离线筛选为 **370 项通过、5 项跳过、4 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、2 项真实模型和 2 项真实 Docker；离线取消选择为 2 项 live 与 2 项 docker。DockerExecutor 单元测试 7 项通过，与 ShellExecutor 回归合计 15 项通过；CLI／权限综合回归 51 项通过，跨后端综合场景 1 项通过。`ruff format .` 格式化 1 个文件后，`ruff check .`、`ruff format --check .` 均通过；模块入口帮助包含两个后端参数。非交互 autonomous＋local 最小配置退出 2，未创建会话目录，未调用模型或 Docker。书籍构建报告 `No issues found`，本章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码错误阻断；`docker version` 返回 command not found，真实 Docker 未验证。本章尚未提交、推送或发布，CI 与 Pages 未验证。
+第 15 章验证与发布记录：默认全量收集 379 项，**370 项通过、9 项跳过**；离线筛选为 **370 项通过、5 项跳过、4 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、2 项真实模型和 2 项真实 Docker；离线取消选择为 2 项 live 与 2 项 docker。DockerExecutor 单元测试 7 项通过，与 ShellExecutor 回归合计 15 项通过；CLI／权限综合回归 51 项通过，跨后端综合场景 1 项通过。`ruff format .` 格式化 1 个文件后，`ruff check .`、`ruff format --check .` 均通过；模块入口帮助包含两个后端参数。非交互 autonomous＋local 最小配置退出 2，未创建会话目录，未调用模型或 Docker。书籍构建报告 `No issues found`，本章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码错误阻断；`docker version` 返回 command not found，本机真实 Docker 未验证。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 的镜像拉取与真实 Docker 集成测试步骤成功。Publish book 运行 `47498222560` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
 
 第 14 章验证与发布记录：默认全量为 **358 项通过、7 项跳过**；离线筛选为 **358 项通过、5 项跳过、2 项取消选择**，共收集 365 项。5 项 Workspace 跳过均因 Windows 当前用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。权限事件／会话／Agent 目标回归 86 项通过，项目配置与事件编解码 43 项通过，CLI／Registry／Agent 目标回归 100 项通过，七类综合权限场景 7 项通过；拒绝写入的故障注入已确认能令测试失败，随后恢复并通过。`ruff format .`、`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含三种权限模式、本次信任、旧 allow 参数和三个互斥会话参数。书籍构建报告 `No issues found`，第 14 章 HTML 已生成，源目录与 `site/` 中两张 SVG 均通过 XML 解析。实现提交 `0d85003` 的 CI 运行 `47482938673` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47482938714` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。本机 console 入口仍因既有 `.pth` GBK 解码错误退出，未验证；真实模型和真实终端人工输入未验证。
 
@@ -96,7 +96,7 @@
 14. [统一权限、审批与工作区信任](book/core/14-permissions-and-trust.md)
 15. [Executor 抽象与 Docker 隔离](book/core/15-executor-docker-isolation.md)
 
-第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已完成本地实现，尚未发布。第 16 章崩溃恢复与副作用不重放仍未实现，M3 未验收。
+第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章崩溃恢复与副作用不重放仍未实现，M3 未验收。
 
 ## 本地阅读
 
