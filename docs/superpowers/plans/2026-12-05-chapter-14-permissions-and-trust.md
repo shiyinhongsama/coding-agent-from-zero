@@ -1533,7 +1533,8 @@ Expected: 书籍无问题；差异只包含本计划文件映射中的第 14 章
 - 本机 `.venv/Scripts/coding-agent.exe --help` 实测仍因既有 `.pth` 的 GBK `UnicodeDecodeError` 退出，console 入口未验证；没有维修无关环境。
 - `zensical build --clean` 报告 `No issues found`；`site/core/14-permissions-and-trust/index.html` 存在且含本章标题，源目录与 `site/` 中两张 SVG 均通过 XML 解析。
 - 密钥模式扫描无匹配；`git diff --check` 无空白错误，仅报告工作副本 LF 后续会转换为 CRLF 的提示。`git status --short` 与 `git diff --stat` 已核对，差异范围属于第 14 章。
-- 真实模型、真实终端人工输入、CI 和 Pages 均未验证；没有 commit、push 或发布。第 15–16 章未开始，M3 未验收。
+- 实现提交 `0d85003` 已推送到 `main`。CI 运行 `47482938673` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口、Ruff、离线测试和书籍构建；Publish book 运行 `47482938714` 的构建和 Pages 部署均成功。线上第 14 章、路线页和两张 SVG 均返回 HTTP 200，正文标题已核对，线上 SVG 均通过 XML 解析。
+- 真实模型和真实终端人工输入仍未验证；本机 console 仍受 `.pth` GBK 问题阻断。第 15–16 章未开始，M3 未验收。
 - 早期 RED 步骤若没有单独保留命令输出，对应复选框不倒填；完成状态以最终目标测试和全量结果为准。
 
 ---
