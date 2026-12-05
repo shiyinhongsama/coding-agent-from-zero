@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="840" viewBox="0 0 1400 840" role="img" aria-labelledby="title desc">
+  <title id="title">Docker 每次调用的隔离与清理生命周期</title>
+  <desc id="desc">DockerExecutor 用唯一名称启动容器，只挂载当前工作区，无网络且根文件系统只读。正常退出由 rm 自动清理，超时和取消通过 docker rm force 按名称清理。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="840" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">一次命令，一个唯一命名的临时容器</text>
+  <text x="60" y="92" class="subtitle">只终止 Docker 客户端不够：容器由 daemon 管理，异常路径必须按名称清理</text>
+
+  <rect x="55" y="145" rx="16" width="330" height="540" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="220" y="185" text-anchor="middle" class="box-title">宿主机 Agent 进程</text>
+  <rect x="85" y="220" rx="12" width="270" height="90" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="220" y="256" text-anchor="middle" class="box-title">DockerExecutor</text>
+  <text x="220" y="284" text-anchor="middle" class="small">create_subprocess_exec(argv)</text>
+  <rect x="85" y="350" rx="12" width="270" height="100" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="220" y="386" text-anchor="middle" class="box-title">Workspace（可写）</text>
+  <text x="220" y="416" text-anchor="middle" class="small">resolved path · 包含 .git</text>
+  <rect x="85" y="495" rx="12" width="270" height="145" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="220" y="532" text-anchor="middle" class="box-title">客户端环境白名单</text>
+  <text x="220" y="564" text-anchor="middle" class="small">PATH 等有限变量</text>
+  <text x="220" y="592" text-anchor="middle" class="small">不继承 OPENAI_API_KEY</text>
+  <text x="220" y="620" text-anchor="middle" class="small">docker CLI 不是容器 Shell</text>
+
+  <path d="M385 265 H520" class="arrow"/>
+  <text x="450" y="245" text-anchor="middle" class="small">docker run</text>
+
+  <rect x="520" y="130" rx="20" width="825" height="570" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="555" y="172" class="box-title">Linux 容器：coding-agent-&lt;uuid&gt;</text>
+  <text x="555" y="202" class="small">--rm · --pull never · --init · label=coding-agent.managed=true</text>
+
+  <rect x="560" y="240" rx="12" width="340" height="105" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="730" y="277" text-anchor="middle" class="box-title">/workspace（可写挂载）</text>
+  <text x="730" y="307" text-anchor="middle" class="small">cwd = /workspace · POSIX uid:gid</text>
+  <text x="730" y="331" text-anchor="middle" class="small">修改会反映到宿主机</text>
+  <path d="M355 400 H500 V292 H560" class="arrow"/>
+
+  <rect x="950" y="240" rx="12" width="340" height="105" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+  <text x="1120" y="277" text-anchor="middle" class="box-title">网络与权限收缩</text>
+  <text x="1120" y="307" text-anchor="middle" class="small">network=none · cap-drop=ALL</text>
+  <text x="1120" y="331" text-anchor="middle" class="small">no-new-privileges · 不挂载 docker.sock</text>
+
+  <rect x="560" y="390" rx="12" width="340" height="105" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="730" y="427" text-anchor="middle" class="box-title">文件系统与临时目录</text>
+  <text x="730" y="457" text-anchor="middle" class="small">根文件系统 read-only</text>
+  <text x="730" y="481" text-anchor="middle" class="small">/tmp = 64 MiB · noexec · nosuid</text>
+
+  <rect x="950" y="390" rx="12" width="340" height="105" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="1120" y="427" text-anchor="middle" class="box-title">资源与环境</text>
+  <text x="1120" y="457" text-anchor="middle" class="small">128 PIDs · 512 MiB · 1 CPU</text>
+  <text x="1120" y="481" text-anchor="middle" class="small">仅固定 LANG / HOME / 编码变量</text>
+
+  <rect x="560" y="545" rx="12" width="730" height="105" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="925" y="583" text-anchor="middle" class="box-title">/bin/sh -c command → stdout / stderr / exit_code</text>
+  <text x="925" y="615" text-anchor="middle" class="small">正常结束：--rm 自动删除；输出按统一 CommandResult 契约返回</text>
+
+  <rect x="145" y="735" rx="14" width="1110" height="65" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="700" y="764" text-anchor="middle" class="box-title">超时 / 主动取消 → docker rm --force coding-agent-&lt;uuid&gt;</text>
+  <text x="700" y="790" text-anchor="middle" class="small">超时清理后返回 timed_out；取消清理后重新抛出 CancelledError；清理失败不能伪装成功</text>
+  <path d="M925 700 V735" class="arrow"/>
+  <path d="M700 130 V110 H220 V145" class="arrow dash"/>
+
+  <text x="60" y="825" class="small">信任边界仍在：可写 Workspace、Docker daemon、宿主机内核与镜像供应链。删除容器不会撤销已经发生的文件修改。</text>
+</svg>

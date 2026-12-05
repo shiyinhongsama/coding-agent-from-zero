@@ -1013,3 +1013,76 @@ def test_invalid_trusted_project_config_precedes_session_creation(
     assert exit_code == 2
     assert "permissions.toml" in capsys.readouterr().err
     assert not (user_data_dir() / "sessions").exists()
+
+
+def test_executor_defaults_to_local() -> None:
+    args = cli.build_parser().parse_args(["--prompt", "任务"])
+
+    assert args.executor == "local"
+    assert args.docker_image == "python:3.12-alpine"
+
+
+def test_create_executor_selects_docker(tmp_path: Path) -> None:
+    executor = cli.create_executor(
+        backend="docker",
+        workspace=tmp_path,
+        docker_image="python:3.12-alpine",
+    )
+
+    assert isinstance(executor, cli.DockerExecutor)
+    assert "backend=docker" in executor.description
+    assert "network=none" in executor.description
+
+
+def test_non_interactive_autonomous_rejects_local_before_session(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: False)
+
+    exit_code = cli.main(
+        [
+            "--prompt",
+            "任务",
+            "--permission-mode",
+            "autonomous",
+            "--trust-workspace",
+            "--executor",
+            "local",
+        ]
+    )
+
+    assert exit_code == 2
+    assert "docker" in capsys.readouterr().err
+    assert not (user_data_dir() / "sessions").exists()
+
+
+def test_interactive_autonomous_keeps_local_executor_compatible(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", lambda *, client: FinalModel())
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
+
+    exit_code = cli.main(
+        [
+            "--prompt",
+            "直接回答",
+            "--permission-mode",
+            "autonomous",
+            "--trust-workspace",
+            "--executor",
+            "local",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out == "CLI 完成\n"
+    assert captured.err == ""

@@ -47,10 +47,11 @@
 - [第 12 章：JSONL 会话与断点恢复](core/12-jsonl-session-resume.md)
 - [第 13 章：会话树、分叉与分支切换](core/13-session-tree-branching.md)
 - [第 14 章：统一权限、审批与工作区信任](core/14-permissions-and-trust.md)
+- [第 15 章：Executor 抽象与 Docker 隔离](core/15-executor-docker-isolation.md)
 
 ## 后续章节
 
-- 第 15 章：Executor 抽象与 Docker 隔离（尚未开始）。
+- 第 16 章：崩溃恢复与副作用不重放（尚未开始）。
 
 ## 本地阅读
 
@@ -67,4 +68,4 @@ uv run zensical build
 
 ## 安全提示
 
-当前 CLI 默认使用 `supervised`：读取默认允许，写入和 Shell 默认逐次审批；非交互环境没有审批界面时失败关闭。`read-only` 硬拒绝写入和 Shell；`autonomous` 必须配合本次 `--trust-workspace`，Shell 仍需完整命令的精确 allow。旧 `--allow-write` 与 `--allow-shell` 是彼此独立的显式 allow 规则，不再控制工具是否注册。统一权限、Workspace、敏感路径清单、工作区信任和危险标记都不是安全沙箱，获授权的 Shell 可以绕过文件工具规则。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+当前 CLI 默认使用 `supervised`：读取默认允许，写入和 Shell 默认逐次审批；非交互环境没有审批界面时失败关闭。`read-only` 硬拒绝写入和 Shell；`autonomous` 必须配合本次 `--trust-workspace`，Shell 仍需完整命令的精确 allow。旧 `--allow-write` 与 `--allow-shell` 是彼此独立的显式 allow 规则，不再控制工具是否注册。`--executor docker` 可以把命令放入无网络、只读根文件系统的临时 Linux 容器，但 Workspace 挂载仍可写，Docker daemon、宿主机内核、镜像与挂载目录仍是信任边界；删除容器不会回滚文件。统一权限、Workspace、敏感路径清单、工作区信任、危险标记和容器参数都不能被表述为绝对安全保证。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。

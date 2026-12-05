@@ -2,7 +2,7 @@
 
 本书采用渐进式内核路线：每章解决一个明确问题，每个里程碑用一个综合场景把此前能力连接起来。书籍与长期使用的 Agent 共用同一套 Python 实现。
 
-> **当前进度**：第 1–14 章已完成并发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行。第 14 章新增统一执行前授权、`deny > ask > allow`、read-only／supervised／autonomous、逐次审批、PermissionChecked 持久审计和仅本次生效的工作区信任。默认全量 358 项通过、7 项跳过，离线筛选 358 项通过、5 项跳过、2 项取消选择；七类综合权限场景均通过。全仓 Ruff、模块入口和书籍构建通过，本章 HTML 及两张 SVG 均通过解析。实现提交 `0d85003` 的 CI 运行 `47482938673` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47482938714` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对。本机 console 仍受既有 `.pth` GBK 问题阻断；真实模型和真实终端人工输入未验证。第 15–16 章尚未完成，M3 未验收。
+> **当前进度**：第 1–14 章已完成并发布，第 15 章已完成本地实现、正文与配图，尚未发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行。第 15 章让已有 Executor Protocol 真正进入工具和 CLI 组装，新增 Docker 后端、固定隔离参数、唯一容器名及超时／取消按名清理；Workspace 挂载仍可写，权限、事件、会话、命令证据和 finish 路径不变。默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择；全仓 Ruff、模块入口、失败关闭、书籍构建、本章 HTML 与两张 SVG 解析通过，本机 console 仍受既有编码问题阻断。本机没有 Docker CLI，真实容器、CI 与 Pages 均未验证。第 16 章尚未完成，M3 未验收。
 
 正文共 35 章。第 1–31 章覆盖 M1–M6，完成后支撑 v1.0 发布；第 32–35 章属于 M7 进阶内容，不阻塞 v1.0。
 
@@ -34,7 +34,7 @@
 12. [JSONL 会话与断点恢复](core/12-jsonl-session-resume.md)
 13. [会话树、分叉与分支切换](core/13-session-tree-branching.md)
 14. [统一权限、审批与工作区信任](core/14-permissions-and-trust.md)
-15. Executor 抽象与 Docker 隔离
+15. [Executor 抽象与 Docker 隔离](core/15-executor-docker-isolation.md)
 16. 崩溃恢复与副作用不重放
 
 ## 第四部分：成为日常工具｜M4

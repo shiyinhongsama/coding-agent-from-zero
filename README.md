@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–14 章已发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–14 章已发布，第 15 章已完成本地实现，尚未发布）**。当前包括：
 
 - 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
 - 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
@@ -37,6 +37,11 @@
 - 前序章节使用过的最小 Bash 动作协议与解析器（当前主循环不再使用）
 - 原生异步 ShellExecutor、环境白名单、输出截断，以及超时／主动取消共用的受管进程树清理
 - POSIX 进程组 SIGTERM／SIGKILL 与 Windows `taskkill /T /F` 两条清理路径；普通进程树清理不等于安全沙箱
+- 已有 Executor Protocol 接入 build_tools 与 CLI；`--executor local|docker` 选择 ShellExecutor 或 DockerExecutor，默认 local
+- Docker 后端每次命令使用唯一命名的临时 Linux 容器，固定无网络、只读根、能力收缩、资源限制和显式镜像策略
+- 仅当前 resolved Workspace 可写挂载到容器 `/workspace`；POSIX 使用当前 UID/GID，容器与 Docker CLI 均不隐式继承 API Key
+- 正常退出由 `--rm` 清理，超时／取消按容器名执行 `docker rm --force`；清理失败不伪装成功，取消重新抛出
+- 非交互 autonomous＋local 在创建会话前失败关闭；更换执行器不改变权限、事件、会话、CommandJournal 或 finish 证据
 - 带步数、总时间和连续错误限制的异步 Agent 循环；取消不进入连续错误或额外模型重试
 - CLI 使用一次 `asyncio.run()` 管理资源生命周期，Ctrl+C 契约映射为退出码 130
 - 通用 `ToolResult.final_answer` 终止通道，终止后不再多调用一次模型
@@ -46,6 +51,8 @@
 - 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试，包括真实父子进程清理
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
+
+第 15 章本地验证记录：默认全量收集 379 项，**370 项通过、9 项跳过**；离线筛选为 **370 项通过、5 项跳过、4 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、2 项真实模型和 2 项真实 Docker；离线取消选择为 2 项 live 与 2 项 docker。DockerExecutor 单元测试 7 项通过，与 ShellExecutor 回归合计 15 项通过；CLI／权限综合回归 51 项通过，跨后端综合场景 1 项通过。`ruff format .` 格式化 1 个文件后，`ruff check .`、`ruff format --check .` 均通过；模块入口帮助包含两个后端参数。非交互 autonomous＋local 最小配置退出 2，未创建会话目录，未调用模型或 Docker。书籍构建报告 `No issues found`，本章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码错误阻断；`docker version` 返回 command not found，真实 Docker 未验证。本章尚未提交、推送或发布，CI 与 Pages 未验证。
 
 第 14 章验证与发布记录：默认全量为 **358 项通过、7 项跳过**；离线筛选为 **358 项通过、5 项跳过、2 项取消选择**，共收集 365 项。5 项 Workspace 跳过均因 Windows 当前用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。权限事件／会话／Agent 目标回归 86 项通过，项目配置与事件编解码 43 项通过，CLI／Registry／Agent 目标回归 100 项通过，七类综合权限场景 7 项通过；拒绝写入的故障注入已确认能令测试失败，随后恢复并通过。`ruff format .`、`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含三种权限模式、本次信任、旧 allow 参数和三个互斥会话参数。书籍构建报告 `No issues found`，第 14 章 HTML 已生成，源目录与 `site/` 中两张 SVG 均通过 XML 解析。实现提交 `0d85003` 的 CI 运行 `47482938673` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47482938714` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。本机 console 入口仍因既有 `.pth` GBK 解码错误退出，未验证；真实模型和真实终端人工输入未验证。
 
@@ -87,8 +94,9 @@
 12. [JSONL 会话与断点恢复](book/core/12-jsonl-session-resume.md)
 13. [会话树、分叉与分支切换](book/core/13-session-tree-branching.md)
 14. [统一权限、审批与工作区信任](book/core/14-permissions-and-trust.md)
+15. [Executor 抽象与 Docker 隔离](book/core/15-executor-docker-isolation.md)
 
-第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章隔离执行与第 16 章崩溃恢复仍未实现，M3 未验收。
+第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已完成本地实现，尚未发布。第 16 章崩溃恢复与副作用不重放仍未实现，M3 未验收。
 
 ## 本地阅读
 
@@ -129,13 +137,23 @@ uv run coding-agent --prompt "读取代码并运行相关测试" --allow-shell
 uv run coding-agent --prompt "修改代码并运行相关测试" --allow-write --allow-shell
 ```
 
+Shell 默认使用 local 后端。选择 Docker 前，需要安装并启动支持 Linux 容器的 Docker，显式拉取教学镜像；执行器使用 `--pull never`，不会隐式下载：
+
+```bash
+docker pull python:3.12-alpine
+uv run coding-agent --prompt "运行相关测试" --allow-shell --executor docker
+```
+
+可用 `--docker-image IMAGE` 选择另一个已准备的 Linux 镜像。容器使用 `/bin/sh`，不是 Windows PowerShell；每次命令都会创建新容器，不保留上一次容器中的临时文件或后台进程。Workspace 会可写挂载到 `/workspace`，因此文件修改会保留在宿主机。
+
 `read-only` 与任一旧 allow 参数同用会返回配置错误 2。`autonomous` 必须显式信任本次 resolved cwd；它默认允许读写，但 Shell 仍默认拒绝：
 
 ```bash
 uv run coding-agent --prompt "按项目规则处理任务" --permission-mode autonomous --trust-workspace
+uv run coding-agent --prompt "按项目规则处理任务" --permission-mode autonomous --trust-workspace --executor docker
 ```
 
-autonomous 只接受 `.coding-agent/permissions.toml` 中完整 command 字符串精确相等的 Shell allow；`--allow-shell` 或工具级通配 allow 不能隐式放开 Shell，危险标记仍继续拒绝。项目规则示例：
+非交互 autonomous＋local 会在创建会话前返回配置错误 2；使用 Docker 仍不放宽以下权限规则。autonomous 只接受 `.coding-agent/permissions.toml` 中完整 command 字符串精确相等的 Shell allow；`--allow-shell` 或工具级通配 allow 不能隐式放开 Shell，危险标记仍继续拒绝。项目规则示例：
 
 ```toml
 [[rules]]
@@ -182,12 +200,21 @@ EVENT_ID 目前来自会话 JSONL 记录，本章没有交互式节点浏览器�
 
 ```bash
 uv run pytest
-uv run pytest -m "not live"
+uv run pytest -m "not live and not docker"
 uv run ruff check .
 uv run ruff format --check .
 ```
 
-普通测试不需要真实模型、网络或 API Key。执行器测试会在临时目录启动受控的本机 Python 子进程；无 Shell 文件工具测试不会创建 Executor 或启动子进程。真实模型测试同时受 `live` marker 和 `CODING_AGENT_RUN_LIVE_TESTS=1` 环境开关保护，默认跳过。
+普通测试不需要真实模型、网络、Docker 或 API Key。本地执行器测试会在临时目录启动受控的本机 Python 子进程；Docker 单元测试使用进程替身，不需要 daemon。真实模型测试同时受 `live` marker 和 `CODING_AGENT_RUN_LIVE_TESTS=1` 环境开关保护，默认跳过。
+
+真实 Docker 测试同时受 `docker` marker、`CODING_AGENT_RUN_DOCKER_TESTS=1` 和 Docker CLI 可用性保护。显式运行：
+
+```bash
+docker pull python:3.12-alpine
+CODING_AGENT_RUN_DOCKER_TESTS=1 uv run pytest -m docker -q
+```
+
+Windows PowerShell 可先执行 `$env:CODING_AGENT_RUN_DOCKER_TESTS = "1"`，结束后执行 `Remove-Item Env:CODING_AGENT_RUN_DOCKER_TESTS`。CI 仅 Ubuntu 显式拉取镜像并运行这组测试；只有实际运行成功后才能记录为通过。
 
 ## 项目结构
 
@@ -196,7 +223,7 @@ book/                 中文书籍与原创 SVG 技术图
 src/coding_agent/     模型、协议、执行器、Workspace、工具、Agent 核心与 CLI
 tests/unit/           离线单元和控制流测试
 tests/scenarios/      使用真实文件、命令与 Git 的离线综合场景
-tests/e2e/            默认隔离的真实模型测试
+tests/e2e/            默认隔离的真实模型与真实 Docker 测试
 docs/                 架构设计与里程碑实施计划
 .github/workflows/    跨平台 CI 与书籍发布
 pyproject.toml        Python 与工具链配置
@@ -205,7 +232,11 @@ zensical.toml         书籍站点配置
 
 ## 安全边界
 
-所有有效工具调用都经过统一权限入口，拒绝、无界面和审批取消均不会执行 handler；PermissionChecked 提供审计事实，但不等于隔离。所有文件工具只接受 Workspace 相对路径，并检查解析后的真实路径；这不是操作系统级沙箱。写工具额外要求已有文件的完整当前读取，用摘要拒绝读后变化，并保护 `.git`、常见 env 和私钥路径；这些清单不限制其他进程。ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。`--allow-write` 和 `--allow-shell` 是本次 allow 规则；工作区信任只控制本次项目规则加载，不持久化，autonomous 也不提供无人值守保证。危险标记、超时、步数和输出预算都不能替代权限或沙箱。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+所有有效工具调用都经过统一权限入口，拒绝、无界面和审批取消均不会执行 handler；PermissionChecked 提供审计事实，但不等于隔离。所有文件工具只接受 Workspace 相对路径，并检查解析后的真实路径；这不是操作系统级沙箱。写工具额外要求已有文件的完整当前读取，用摘要拒绝读后变化，并保护 `.git`、常见 env 和私钥路径；这些清单不限制其他进程。
+
+ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。DockerExecutor 将命令放入临时 Linux 容器，无网络、只读根并限制能力与资源，但 resolved Workspace 仍以可写方式挂载，容器内命令可修改该目录和 `.git`。Docker daemon、宿主机内核、镜像供应链与挂载目录仍是信任边界；不要挂载 Docker socket。删除容器不会回滚已经发生的修改，第 16 章崩溃恢复与副作用不重放尚未实现。
+
+`--allow-write` 和 `--allow-shell` 是本次 allow 规则；工作区信任只控制本次项目规则加载，不持久化。非交互 autonomous 必须选择 Docker 或等价外部沙箱，但这只是失败关闭配置，不是无人值守安全证明。危险标记、超时、步数、输出预算和容器参数都不能替代权限审查与完整威胁建模。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
 
 ## 许可证
 

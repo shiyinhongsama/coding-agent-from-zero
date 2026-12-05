@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="title desc">
+  <title id="title">Executor 统一契约与两个执行后端</title>
+  <desc id="desc">Shell 工具在统一权限通过后调用 Executor 协议。ShellExecutor 在宿主机运行，DockerExecutor 在隔离容器中运行，两者返回相同 CommandResult，并继续进入命令日志和 Observation。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .boundary { stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="760" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">替换执行后端，不复制工具与权限路径</text>
+  <text x="60" y="92" class="subtitle">Executor 早已存在；本章让 CLI 与 build_tools() 真正消费这个协议</text>
+
+  <rect x="55" y="155" rx="16" width="230" height="110" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="170" y="193" text-anchor="middle" class="box-title">shell ToolDefinition</text>
+  <text x="170" y="224" text-anchor="middle" class="box-text">同一 Schema 与工具名</text>
+  <text x="170" y="250" text-anchor="middle" class="small">access = SHELL</text>
+
+  <rect x="360" y="155" rx="16" width="245" height="110" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="482" y="193" text-anchor="middle" class="box-title">统一权限入口</text>
+  <text x="482" y="224" text-anchor="middle" class="box-text">Schema → Approval</text>
+  <text x="482" y="250" text-anchor="middle" class="small">PermissionChecked → handler</text>
+
+  <rect x="680" y="155" rx="16" width="245" height="110" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
+  <text x="802" y="193" text-anchor="middle" class="box-title">Executor Protocol</text>
+  <text x="802" y="224" text-anchor="middle" class="box-text">description</text>
+  <text x="802" y="250" text-anchor="middle" class="small">execute(command, timeout)</text>
+
+  <path d="M285 210 H360" class="arrow"/>
+  <path d="M605 210 H680" class="arrow"/>
+
+  <rect x="1070" y="105" rx="16" width="275" height="130" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1207" y="145" text-anchor="middle" class="box-title">ShellExecutor</text>
+  <text x="1207" y="177" text-anchor="middle" class="box-text">backend = local（默认）</text>
+  <text x="1207" y="205" text-anchor="middle" class="small">宿主机用户权限与进程树清理</text>
+
+  <rect x="1070" y="300" rx="16" width="275" height="130" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="1207" y="340" text-anchor="middle" class="box-title">DockerExecutor</text>
+  <text x="1207" y="372" text-anchor="middle" class="box-text">backend = docker</text>
+  <text x="1207" y="400" text-anchor="middle" class="small">独立容器与按名清理</text>
+
+  <path d="M925 190 C1000 190 1000 170 1070 170" class="arrow"/>
+  <path d="M925 230 C1000 230 1000 365 1070 365" class="arrow"/>
+
+  <rect x="680" y="500" rx="16" width="245" height="120" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="802" y="540" text-anchor="middle" class="box-title">CommandResult</text>
+  <text x="802" y="572" text-anchor="middle" class="box-text">exit_code · stdout · stderr</text>
+  <text x="802" y="598" text-anchor="middle" class="small">timed_out · 截断与完整长度</text>
+
+  <path d="M1207 235 V470 H855 V500" class="arrow"/>
+  <path d="M1207 430 V470 H855" class="arrow"/>
+
+  <rect x="275" y="500" rx="16" width="280" height="120" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="415" y="540" text-anchor="middle" class="box-title">既有内核不变</text>
+  <text x="415" y="572" text-anchor="middle" class="box-text">CommandJournal · Observation</text>
+  <text x="415" y="598" text-anchor="middle" class="small">事件 · 会话 · finish 证据</text>
+  <path d="M680 560 H555" class="arrow"/>
+
+  <rect x="55" y="665" rx="12" width="1290" height="55" fill="#fff1f2" stroke="#e11d48" stroke-width="2" class="boundary"/>
+  <text x="700" y="699" text-anchor="middle" class="box-text">权限决定“能否执行”；Executor 决定“在哪里执行”。Workspace 不是沙箱，Docker 也不会让挂载目录变成只读。</text>
+</svg>

@@ -30,6 +30,60 @@ class Executor(Protocol):
     async def execute(self, command: str, *, timeout: float) -> CommandResult: ...
 
 
+def decode_output(value: bytes) -> str:
+    decoded = value.decode("utf-8", errors="replace")
+    return decoded.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def host_environment() -> dict[str, str]:
+    names = (
+        "PATH",
+        "PATHEXT",
+        "HOME",
+        "USERPROFILE",
+        "SYSTEMROOT",
+        "WINDIR",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "LANG",
+        "LC_ALL",
+    )
+    environment = {name: os.environ[name] for name in names if name in os.environ}
+    environment["PYTHONIOENCODING"] = "utf-8"
+    return environment
+
+
+def make_command_result(
+    *,
+    exit_code: int | None,
+    stdout: bytes,
+    stderr: bytes,
+    timed_out: bool,
+    max_output_chars: int,
+) -> CommandResult:
+    decoded_stdout = decode_output(stdout)
+    decoded_stderr = decode_output(stderr)
+
+    def truncate(value: str) -> tuple[str, bool]:
+        if len(value) <= max_output_chars:
+            return value, False
+        return value[:max_output_chars], True
+
+    short_stdout, stdout_truncated = truncate(decoded_stdout)
+    short_stderr, stderr_truncated = truncate(decoded_stderr)
+    return CommandResult(
+        exit_code=exit_code,
+        stdout=short_stdout,
+        stderr=short_stderr,
+        timed_out=timed_out,
+        stdout_truncated=stdout_truncated,
+        stderr_truncated=stderr_truncated,
+        stdout_length=len(decoded_stdout),
+        stderr_length=len(decoded_stderr),
+    )
+
+
 class ShellExecutor:
     def __init__(self, *, workspace: Path, max_output_chars: int = 12000) -> None:
         resolved = workspace.expanduser().resolve()
@@ -53,7 +107,7 @@ class ShellExecutor:
 
         kwargs: dict[str, object] = {
             "cwd": self._workspace,
-            "env": self._child_environment(),
+            "env": host_environment(),
             "stdin": asyncio.subprocess.DEVNULL,
             "stdout": asyncio.subprocess.PIPE,
             "stderr": asyncio.subprocess.PIPE,
@@ -80,11 +134,12 @@ class ShellExecutor:
         except TimeoutError:
             await self._terminate_process_tree(process)
             stdout_bytes, stderr_bytes = await communication
-            return self._result(
+            return make_command_result(
                 exit_code=None,
-                stdout=self._decode_output(stdout_bytes),
-                stderr=self._decode_output(stderr_bytes),
+                stdout=stdout_bytes,
+                stderr=stderr_bytes,
                 timed_out=True,
+                max_output_chars=self._max_output_chars,
             )
         except asyncio.CancelledError as cancellation:
             try:
@@ -94,11 +149,12 @@ class ShellExecutor:
                 cancellation.add_note(f"Shell 进程清理失败: {cleanup_error}")
             raise
 
-        return self._result(
+        return make_command_result(
             exit_code=process.returncode,
-            stdout=self._decode_output(stdout_bytes),
-            stderr=self._decode_output(stderr_bytes),
+            stdout=stdout_bytes,
+            stderr=stderr_bytes,
             timed_out=False,
+            max_output_chars=self._max_output_chars,
         )
 
     @staticmethod
@@ -113,30 +169,6 @@ class ShellExecutor:
                 command,
             ]
         return ["/bin/sh", "-c", command]
-
-    @staticmethod
-    def _child_environment() -> dict[str, str]:
-        names = (
-            "PATH",
-            "PATHEXT",
-            "HOME",
-            "USERPROFILE",
-            "SYSTEMROOT",
-            "WINDIR",
-            "TMPDIR",
-            "TEMP",
-            "TMP",
-            "LANG",
-            "LC_ALL",
-        )
-        environment = {name: os.environ[name] for name in names if name in os.environ}
-        environment["PYTHONIOENCODING"] = "utf-8"
-        return environment
-
-    @staticmethod
-    def _decode_output(value: bytes) -> str:
-        decoded = value.decode("utf-8", errors="replace")
-        return decoded.replace("\r\n", "\n").replace("\r", "\n")
 
     async def _terminate_process_tree(
         self,
@@ -201,32 +233,6 @@ class ShellExecutor:
             raise ExecutorError(
                 f"Shell 子进程在 taskkill 后仍未退出: PID {process.pid}"
             ) from exc
-
-    def _result(
-        self,
-        *,
-        exit_code: int | None,
-        stdout: str,
-        stderr: str,
-        timed_out: bool,
-    ) -> CommandResult:
-        short_stdout, stdout_truncated = self._truncate(stdout)
-        short_stderr, stderr_truncated = self._truncate(stderr)
-        return CommandResult(
-            exit_code=exit_code,
-            stdout=short_stdout,
-            stderr=short_stderr,
-            timed_out=timed_out,
-            stdout_truncated=stdout_truncated,
-            stderr_truncated=stderr_truncated,
-            stdout_length=len(stdout),
-            stderr_length=len(stderr),
-        )
-
-    def _truncate(self, value: str) -> tuple[str, bool]:
-        if len(value) <= self._max_output_chars:
-            return value, False
-        return value[: self._max_output_chars], True
 
 
 def format_observation(result: CommandResult) -> str:

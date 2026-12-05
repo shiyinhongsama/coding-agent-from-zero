@@ -9,8 +9,9 @@ import httpx
 
 from coding_agent.agent import Agent, AgentConfig
 from coding_agent.completion import CommandJournal, FinishTool
+from coding_agent.docker_executor import DockerExecutor
 from coding_agent.errors import AgentError, ConfigurationError
-from coding_agent.executor import ShellExecutor, format_observation
+from coding_agent.executor import Executor, ShellExecutor, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
 from coding_agent.permissions import (
@@ -44,9 +45,22 @@ def positive_float(value: str) -> float:
     return parsed
 
 
+def create_executor(
+    *,
+    backend: str,
+    workspace: Path,
+    docker_image: str,
+) -> Executor:
+    if backend == "local":
+        return ShellExecutor(workspace=workspace)
+    if backend == "docker":
+        return DockerExecutor(workspace=workspace, image=docker_image)
+    raise ConfigurationError(f"未知 Executor 后端: {backend}")
+
+
 def build_tools(
     *,
-    executor: ShellExecutor,
+    executor: Executor,
     workspace: Workspace,
     approvals: ApprovalService,
 ) -> ToolRegistry:
@@ -68,8 +82,8 @@ def build_tools(
         ToolDefinition(
             name="shell",
             description=(
-                "在当前工作目录执行一条 Shell 命令；"
-                "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
+                "在当前工作区执行一条 Shell 命令；"
+                "具体 Shell 与隔离边界由 Executor 环境说明给出。"
             ),
             parameters={
                 "type": "object",
@@ -156,6 +170,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="在文件工具之外，额外允许模型生成的命令以当前用户权限执行",
     )
+    parser.add_argument(
+        "--executor",
+        choices=("local", "docker"),
+        default="local",
+        help="Shell 后端：local（默认）或 docker",
+    )
+    parser.add_argument(
+        "--docker-image",
+        default="python:3.12-alpine",
+        help="Docker 后端使用的已拉取 Linux 镜像；不会自动拉取",
+    )
     parser.add_argument("--max-steps", type=positive_int, default=8)
     parser.add_argument("--max-seconds", type=positive_float, default=120.0)
     parser.add_argument("--command-timeout", type=positive_float, default=20.0)
@@ -199,13 +224,22 @@ async def _run(args: argparse.Namespace) -> int:
     if args.allow_shell:
         rules.append(PermissionRule(tool="shell", effect=Decision.ALLOW))
     policy = PermissionPolicy(mode, rules=tuple(rules), trusted=trusted)
-    handler = (
-        TerminalApprovalHandler()
-        if sys.stdin.isatty() and sys.stderr.isatty()
-        else None
-    )
+    interactive = sys.stdin.isatty() and sys.stderr.isatty()
+    if (
+        mode is PermissionMode.AUTONOMOUS
+        and not interactive
+        and args.executor != "docker"
+    ):
+        raise ConfigurationError(
+            "非交互 autonomous 必须使用 --executor docker 或等价外部沙箱"
+        )
+    handler = TerminalApprovalHandler() if interactive else None
     approvals = ApprovalService(policy, handler)
-    executor = ShellExecutor(workspace=root)
+    executor = create_executor(
+        backend=args.executor,
+        workspace=root,
+        docker_image=args.docker_image,
+    )
     tools = build_tools(executor=executor, workspace=workspace, approvals=approvals)
 
     store = JsonlSessionStore(user_data_dir())

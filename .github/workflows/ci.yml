@@ -43,7 +43,17 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run offline tests
-        run: uv run pytest -m "not live" -q
+        run: uv run pytest -m "not live and not docker" -q
+
+      - name: Pull chapter Docker image
+        if: runner.os == 'Linux'
+        run: docker pull python:3.12-alpine
+
+      - name: Run real Docker integration tests
+        if: runner.os == 'Linux'
+        env:
+          CODING_AGENT_RUN_DOCKER_TESTS: "1"
+        run: uv run pytest -m docker -q
 
       - name: Build book
         run: uv run zensical build --clean

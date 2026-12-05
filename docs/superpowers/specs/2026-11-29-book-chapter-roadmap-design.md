@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–14 章已发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
+- 状态：第 1–14 章已发布，第 15 章已完成本地实现、尚未发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -110,6 +110,8 @@
 **第 12 章历史记录（2026-12-04，已发布）**：第 12 章已完成实现、正文和两张原创 SVG，并发布；实施计划为 `docs/superpowers/plans/2026-12-04-chapter-12-jsonl-session-resume.md`。新增版本化 JSONL、唯一事件 ID 和线性 parent 链，消息与运行事件显式编解码；Writer 只追加并在 flush／fsync 成功后推进内存状态，相邻锁文件拒绝第二 Writer。会话按平台用户目录存放并支持环境覆盖；`--resume` 只恢复当前工作区最近修改且最后正常完成的会话，以新 Run／Turn 继续，失败、取消和未完成 Run 不自动重放。本机默认全量 250 项通过、7 项跳过，离线筛选 250 项通过、5 项跳过、2 项取消选择；两个独立进程场景、全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过。实现提交 `1f6d008` 的 CI 运行 `47345357447` 已在 Ubuntu 和 Windows 全部通过，Publish book 运行 `47345357467` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。本机 console 仍受 `.pth` GBK 问题阻断；真实模型未验证。M3 的会话树、统一权限、隔离执行和崩溃副作用恢复仍未完成。
 
 **第 11 章历史记录**：第 11 章已完成并发布，实施计划为 `docs/superpowers/plans/2026-12-04-chapter-11-event-protocol.md`。新增八类不可变内存事件、同步 Dispatcher、独立 Run／Turn ID、严格递增序号、Step 与工具调用关联，以及成功／失败／取消互斥终态。完整模型响应与流式增量保持分离，事件与模型消息不混用；CLI 和 `AgentResult` 不变。本机离线筛选为 212 项通过、5 项跳过、2 项取消选择，默认全量为 212 项通过、7 项跳过；全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过。实现提交 `f403229` 的 CI 运行 `47155149207` 第 2 次尝试通过，Publish book 运行 `47155149058` 成功，线上正文和两张 SVG 已核对；首次 Windows 失败及重跑记录保留在实施计划中。本机 console 入口仍受 `.pth` GBK 问题阻断；本章真实模型未验证。
+
+**当前进度（2026-12-05，第 15 章本地实现完成，尚未发布）**：第 15 章已复用第 2 章起已有的 Executor Protocol，让 `build_tools()` 与 CLI 真正消费抽象，新增 `DockerExecutor`、`--executor local|docker` 和 `--docker-image`。两个后端共享 CommandResult 构造、输出截断和环境白名单；Docker 每次命令使用唯一命名容器，固定无网络、只读根、能力收缩、资源限制、显式 `--pull never` 和可写 Workspace 挂载。正常退出由 `--rm` 清理，超时与取消按容器名执行 `docker rm --force`，清理失败不伪装成功。非交互 autonomous＋local 在创建会话前失败关闭；权限、事件、会话树、CommandJournal 和 finish 证据路径不变。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。Docker 单元测试 7 项通过，与本地执行器回归合计 15 项通过；CLI／权限回归 51 项通过，跨后端综合场景 1 项通过；默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择。全仓 Ruff、模块入口、失败关闭、书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本机 `docker version` 返回 command not found，真实 Docker、CI 和 Pages 未验证，本章尚未提交或发布。第 16 章崩溃恢复与副作用不重放尚未实现，M3 未验收。
 
 **M3 综合成果**：Agent 具备可恢复会话、统一权限、取消和隔离执行能力，可以开始处理低风险真实任务。
 

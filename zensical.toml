@@ -25,5 +25,6 @@ nav = [
     { "第 12 章：JSONL 会话与断点恢复" = "core/12-jsonl-session-resume.md" },
     { "第 13 章：会话树、分叉与分支切换" = "core/13-session-tree-branching.md" },
     { "第 14 章：统一权限、审批与工作区信任" = "core/14-permissions-and-trust.md" },
+    { "第 15 章：Executor 抽象与 Docker 隔离" = "core/15-executor-docker-isolation.md" },
   ] },
 ]

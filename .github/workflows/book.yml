@@ -38,7 +38,7 @@ jobs:
         run: uv sync --frozen
 
       - name: Run offline tests
-        run: uv run pytest -q
+        run: uv run pytest -m "not live and not docker" -q
 
       - name: Build book
         run: uv run zensical build --clean
