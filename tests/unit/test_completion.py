@@ -6,6 +6,7 @@ import pytest
 from coding_agent.completion import CommandJournal, FinishTool
 from coding_agent.executor import CommandResult
 from coding_agent.messages import ToolCall
+from coding_agent.permissions import ToolAccess
 from coding_agent.review import GitDiffError, GitDiffResult
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 
@@ -273,3 +274,12 @@ def test_finish_schema_rejects_invalid_calls_before_handler(
 
     assert error_type(result) == "invalid_arguments"
     assert provider.calls == 0
+
+
+def test_finish_declares_read_access() -> None:
+    tool = FinishTool(
+        journal=CommandJournal(),
+        diff_provider=StubDiffProvider(nonempty_diff()),
+    )
+
+    assert tool.definition.access is ToolAccess.READ

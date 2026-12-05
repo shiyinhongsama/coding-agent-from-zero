@@ -89,3 +89,23 @@ def test_listener_exception_propagates_and_stops_current_broadcast() -> None:
 
     assert caught.value is error
     assert received == []
+
+
+def test_permission_checked_requires_call_id_reason_and_valid_step() -> None:
+    from coding_agent.events import PermissionChecked
+    from coding_agent.permissions import PermissionOutcome
+
+    common = {
+        "run_id": "run-test",
+        "turn_id": "turn-test",
+        "sequence": 1,
+        "call_id": "call-1",
+        "outcome": PermissionOutcome.DENIED,
+        "reason": "rule:deny",
+    }
+    with pytest.raises(ValueError, match="step"):
+        PermissionChecked(**common, step=0)
+    with pytest.raises(ValueError, match="call_id"):
+        PermissionChecked(**(common | {"call_id": " "}), step=1)
+    with pytest.raises(ValueError, match="reason"):
+        PermissionChecked(**(common | {"reason": ""}), step=1)

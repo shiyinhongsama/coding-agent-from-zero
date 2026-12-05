@@ -10,7 +10,7 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–13 章已发布）
+## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–13 章已发布，第 14 章已在工作区完成、尚未发布）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
@@ -28,6 +28,8 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 13 章已新增 `session_tree.py`，把单个 JSONL 扩展为只追加会话树。版本头仍是唯一根锚点，普通消息与八类运行事件构成内容节点；`branch_selected` 只记录 parent、target_event_id 和 fork／switch reason，run_id／turn_id 必须为 null，不进入内容树、活动路径或模型消息。fork 允许任意内容节点，switch 只允许内容叶；普通内容必须连接当前活动节点，选择后的新内容连接 target。Writer 在写盘前由 SessionTree 校验，flush／fsync 成功后才 commit 并追加 records。普通 resume 只校验活动路径并仍拒绝失败、取消和未完成 Run；从旧 Run 中间选择后，`run_reset_index` 只允许选择位置后的第一个新 RunStarted 替换旧未完成边界，普通嵌套 Run 仍拒绝。显式选择可以离开异常活动分支，但不重放工具、不回滚工作区或 Git。CLI 的 `--resume`、`--fork EVENT_ID`、`--switch EVENT_ID` 互斥，成功 stdout 仍只有最终回答；EVENT_ID 目前从会话记录获取，没有交互式节点浏览器。Agent 源码与 SessionSink 契约不变。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-13-session-tree-branching.md`。本机默认全量 290 项通过、7 项跳过，离线筛选 290 项通过、5 项跳过、2 项取消选择；两进程普通恢复与三进程分支场景均通过。全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。实现提交 `48e5193` 的 CI 运行 `47407801666` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47407801554` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。真实模型未验证。
 
+第 14 章已在工作区新增 `permissions.py`、`project_permissions.py` 和统一权限入口，但尚未提交或发布。七个内置工具始终注册并显式声明 READ／WRITE／SHELL；有效调用按“JSON／Schema → Approval Service → PermissionChecked 审计 → handler”执行。规则优先级固定为 `deny > ask > allow`，与书写顺序无关；read-only 硬拒绝写入和 Shell，supervised 默认逐次询问写入和 Shell，非交互环境失败关闭。autonomous 必须显式使用本次 `--trust-workspace`，写入默认允许，Shell 只接受完整 command 字符串的精确 allow，危险标记继续拒绝；旧 `--allow-shell` 在 autonomous 下属于配置错误。项目规则仅在信任后读取 `.coding-agent/permissions.toml`，严格校验 UTF-8、TOML、字段、类型、65,536 字节上限、普通文件与最终符号链接；信任不持久化，也不跨恢复、fork、switch 或进程传播。PermissionChecked 是第九类运行事件和会话树内容节点，不进入模型消息；FORMAT_VERSION 仍为 1，并已在 `session_tree.py` 的 `_CONTENT_KINDS` 注册新 kind。审批摘要不含完整写入或编辑参数，每次 ask 重新审批，取消审计后重新抛出 CancelledError，不伪造工具结果。统一权限、Workspace、危险标记和信任均不是沙箱，本章不提供无人值守 autonomous。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-14-permissions-and-trust.md`。七类综合权限场景通过；默认全量 358 项通过、7 项跳过，离线筛选 358 项通过、5 项跳过、2 项取消选择，5 项符号链接跳过均因 Windows 权限。全仓 Ruff、模块入口和书籍构建通过，本章 HTML 及源目录和 `site/` 中两张 SVG 均通过解析。本机 console 仍因既有 `.pth` GBK 解码错误退出，未验证；真实模型、真实终端人工输入、CI 和 Pages 均未验证。
+
 第 10 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-10-async-cancellation.md`。当前本地基线为离线筛选 195 项通过、5 项跳过、2 项取消选择；默认全量 195 项通过、7 项跳过。Windows 本机真实父子进程树超时与取消清理测试已通过。静态检查、格式检查和模块入口帮助通过；`zensical build --clean` 报告无问题，第 10 章 HTML 和两张 SVG 已进入 `site/`，两张 SVG 均通过 XML 解析。实现提交 `6cbe5cf` 的 CI 运行 `47144026851` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `47144026774` 的构建和 Pages 部署均成功，线上第 10 章正文和两张 SVG 均已核对。POSIX 分支已有 Ubuntu CI 验证，但 POSIX 本机验证未执行；本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证。第 10 章真实模型与真实终端 Ctrl+C 仍未验证；不得把历史章节或其他环境的发布结果写成本机结果。
 
 第 9 章实施计划位于 `docs/superpowers/plans/2026-12-03-chapter-09-bug-fix-workflow.md`。Fake Model 已在临时 Python Git 仓库中驱动真实 Workspace 编辑、ShellExecutor、pytest 和 Git 完成“读取源码与测试 → 失败测试 → 精确编辑 → 同命令成功测试 → finish”六步闭环；另有模糊编辑恢复和无命令证据拒绝完成场景。当前本地基线为离线筛选 185 项通过、5 项跳过、2 项取消选择；默认全量 185 项通过、7 项跳过。5 项 Workspace 跳过均因当前 Windows 用户缺少符号链接权限，其中 2 项涉及写入符号链接；默认全量另外跳过 2 项真实模型测试。静态检查与格式检查通过，模块入口帮助已验证；`zensical build --clean` 构建成功且无 Broken link，第 9 章 HTML 和两张 SVG 均已进入 `site/`，两张 SVG 均通过 XML 解析。已安装脚本入口仍被本机既有 `.pth` GBK 解码问题阻断，本机 console 入口未验证。实现提交 `edb92dc` 的 CI 运行 `46927685235` 已在 Ubuntu 和 Windows 全部步骤通过，包括 console 与 module 入口；Publish book 运行 `46927685320` 的构建和 Pages 部署均成功，线上第 9 章正文、路线页和两张 SVG 均已核对。本章真实模型测试与真实模型完整 Bug 修复场景尚未运行。
@@ -38,7 +40,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 9 章已经完成同类验证。
 
-下一阶段只进入第 14 章“统一权限、审批与工作区信任”，开始前必须有对应书面实施计划。第 13 章的会话树只改变模型历史，不得据此宣称已有工作区回滚、工具副作用撤销或自动崩溃恢复。不要提前实现或搭建后续章节的空目录与骨架，包括 Executor 多后端抽象、Docker 隔离、崩溃恢复、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
+第 14 章已在工作区完成、尚未发布；第 15 章“Executor 抽象与 Docker 隔离”尚未开始，开始前必须有对应书面实施计划。第 13 章的会话树只改变模型历史，第 14 章的统一权限也不等于工作区回滚、工具副作用撤销、自动崩溃恢复或外部沙箱。不要提前实现或搭建后续章节的空目录与骨架，包括 Executor 多后端抽象、Docker 隔离、崩溃恢复、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
 
 ## 核心原则
 

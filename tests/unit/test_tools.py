@@ -4,6 +4,15 @@ import json
 import pytest
 
 from coding_agent.messages import ToolCall
+from coding_agent.permissions import (
+    ApprovalResponse,
+    ApprovalService,
+    Decision,
+    PermissionOutcome,
+    PermissionPolicy,
+    PermissionRule,
+    ToolAccess,
+)
 from coding_agent.tools import (
     ToolContext,
     ToolDefinition,
@@ -12,10 +21,11 @@ from coding_agent.tools import (
 )
 
 
-def definition() -> ToolDefinition:
+def definition(access: ToolAccess = ToolAccess.SHELL) -> ToolDefinition:
     return ToolDefinition(
         name="shell",
         description="Run a command",
+        access=access,
         parameters={
             "type": "object",
             "properties": {"command": {"type": "string", "minLength": 1}},
@@ -23,6 +33,16 @@ def definition() -> ToolDefinition:
             "additionalProperties": False,
         },
     )
+
+
+def allow_tool(tool: str) -> ApprovalService:
+    return ApprovalService(
+        PermissionPolicy(rules=(PermissionRule(tool=tool, effect=Decision.ALLOW),))
+    )
+
+
+def allowed_registry() -> ToolRegistry:
+    return ToolRegistry(approvals=allow_tool("shell"))
 
 
 def context() -> ToolContext:
@@ -34,7 +54,7 @@ def dispatch(registry: ToolRegistry, call: ToolCall) -> ToolResult:
 
 
 def test_registry_defines_and_dispatches_valid_call() -> None:
-    registry = ToolRegistry()
+    registry = allowed_registry()
     observed: list[tuple[dict[str, object], float]] = []
 
     def handler(arguments: dict[str, object], context: ToolContext) -> ToolResult:
@@ -61,7 +81,12 @@ def test_duplicate_tool_name_is_rejected() -> None:
 
 def test_invalid_schema_is_rejected_at_registration() -> None:
     registry = ToolRegistry()
-    invalid = ToolDefinition(name="bad", description="bad", parameters={"type": 42})
+    invalid = ToolDefinition(
+        name="bad",
+        description="bad",
+        parameters={"type": 42},
+        access=ToolAccess.READ,
+    )
     with pytest.raises(ValueError, match="Schema"):
         registry.register(invalid, lambda arguments, context: ToolResult("never"))
 
@@ -80,7 +105,7 @@ def test_invalid_schema_is_rejected_at_registration() -> None:
 def test_invalid_call_never_runs_handler(
     name: str, arguments: str, message: str
 ) -> None:
-    registry = ToolRegistry()
+    registry = allowed_registry()
     calls: list[dict[str, object]] = []
     registry.register(
         definition(),
@@ -97,8 +122,51 @@ def test_invalid_call_never_runs_handler(
     assert calls == []
 
 
-def test_error_content_is_json_for_consistent_tool_feedback() -> None:
+def test_invalid_call_does_not_request_permission() -> None:
+    class ExplodingApprovals:
+        async def authorize(self, request):
+            raise AssertionError("参数无效时不得请求权限")
+
+    registry = ToolRegistry(approvals=ExplodingApprovals())
+    calls = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    result = dispatch(
+        registry,
+        ToolCall(id="call-1", name="shell", arguments="{}"),
+    )
+
+    assert json.loads(result.content)["error"]["type"] == "invalid_arguments"
+    assert calls == []
+
+
+def test_permission_denial_never_runs_handler() -> None:
     registry = ToolRegistry()
+    calls = []
+    audits = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    result = asyncio.run(
+        registry.dispatch(
+            ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+            context=ToolContext(timeout=5.0, permission_observer=audits.append),
+        )
+    )
+
+    assert result.is_error is True
+    assert json.loads(result.content)["error"]["type"] == "permission_denied"
+    assert calls == []
+    assert [audit.outcome for audit in audits] == [PermissionOutcome.DENIED]
+
+
+def test_error_content_is_json_for_consistent_tool_feedback() -> None:
+    registry = allowed_registry()
     registry.register(definition(), lambda arguments, context: ToolResult("unused"))
     result = dispatch(
         registry,
@@ -123,7 +191,7 @@ def test_registry_awaits_async_handler_and_propagates_cancellation() -> None:
     async def scenario() -> None:
         started = asyncio.Event()
         cleaned = asyncio.Event()
-        registry = ToolRegistry()
+        registry = allowed_registry()
 
         async def handler(
             arguments: dict[str, object],
@@ -153,7 +221,7 @@ def test_registry_awaits_async_handler_and_propagates_cancellation() -> None:
 
 
 def test_registry_dispatch_is_awaitable_for_sync_handler() -> None:
-    registry = ToolRegistry()
+    registry = allowed_registry()
     registry.register(
         definition(),
         lambda arguments, context: ToolResult(content="sync-ok"),
@@ -165,3 +233,122 @@ def test_registry_dispatch_is_awaitable_for_sync_handler() -> None:
     )
 
     assert result == ToolResult(content="sync-ok")
+
+
+@pytest.mark.parametrize(
+    ("handler", "expected_outcome", "error_type"),
+    [
+        (None, PermissionOutcome.UNAVAILABLE, "approval_unavailable"),
+    ],
+)
+def test_ask_without_interface_returns_structured_error(
+    handler, expected_outcome, error_type
+) -> None:
+    registry = ToolRegistry(approvals=ApprovalService(PermissionPolicy(), handler))
+    calls = []
+    audits = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    result = asyncio.run(
+        registry.dispatch(
+            ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+            context=ToolContext(timeout=5.0, permission_observer=audits.append),
+        )
+    )
+
+    assert json.loads(result.content)["error"]["type"] == error_type
+    assert calls == []
+    assert [audit.outcome for audit in audits] == [expected_outcome]
+
+
+def test_user_rejection_returns_structured_error_without_running_handler() -> None:
+    class RejectingHandler:
+        async def request(self, request):
+            return ApprovalResponse(approved=False, feedback="请换一种方案")
+
+    registry = ToolRegistry(
+        approvals=ApprovalService(PermissionPolicy(), RejectingHandler())
+    )
+    calls = []
+    audits = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    result = asyncio.run(
+        registry.dispatch(
+            ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+            context=ToolContext(timeout=5.0, permission_observer=audits.append),
+        )
+    )
+
+    assert json.loads(result.content)["error"]["type"] == "approval_rejected"
+    assert "请换一种方案" in result.content
+    assert calls == []
+    assert [audit.outcome for audit in audits] == [PermissionOutcome.REJECTED]
+
+
+def test_cancelling_approval_audits_cancellation_without_tool_result() -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+
+        class BlockingHandler:
+            async def request(self, request):
+                started.set()
+                await asyncio.Event().wait()
+                raise AssertionError("unreachable")
+
+        registry = ToolRegistry(
+            approvals=ApprovalService(PermissionPolicy(), BlockingHandler())
+        )
+        calls = []
+        audits = []
+        registry.register(
+            definition(),
+            lambda arguments, context: (
+                calls.append(arguments) or ToolResult("unexpected")
+            ),
+        )
+        task = asyncio.create_task(
+            registry.dispatch(
+                ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+                context=ToolContext(timeout=5.0, permission_observer=audits.append),
+            )
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert calls == []
+        assert [audit.outcome for audit in audits] == [PermissionOutcome.CANCELLED]
+
+    asyncio.run(scenario())
+
+
+def test_permission_observer_failure_prevents_tool_execution() -> None:
+    registry = allowed_registry()
+    calls = []
+    registry.register(
+        definition(),
+        lambda arguments, context: calls.append(arguments) or ToolResult("unexpected"),
+    )
+
+    def broken_observer(audit) -> None:
+        raise RuntimeError("observer failed")
+
+    with pytest.raises(RuntimeError, match="observer failed"):
+        asyncio.run(
+            registry.dispatch(
+                ToolCall(id="call-1", name="shell", arguments='{"command":"pwd"}'),
+                context=ToolContext(
+                    timeout=5.0,
+                    permission_observer=broken_observer,
+                ),
+            )
+        )
+    assert calls == []

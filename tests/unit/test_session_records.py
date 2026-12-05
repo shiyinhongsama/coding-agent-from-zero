@@ -163,3 +163,64 @@ def test_event_rejects_boolean_sequence() -> None:
     payload["sequence"] = True
     with pytest.raises(SessionFormatError, match="事件字段"):
         event_from_record(record(kind, payload))
+
+
+def test_permission_checked_round_trip() -> None:
+    from coding_agent.events import PermissionChecked
+    from coding_agent.permissions import PermissionOutcome
+
+    event = PermissionChecked(
+        run_id="run-test",
+        turn_id="turn-test",
+        sequence=3,
+        step=1,
+        call_id="call-1",
+        outcome=PermissionOutcome.REJECTED,
+        reason="用户拒绝本次调用",
+    )
+
+    kind, payload = event_to_payload(event)
+
+    assert kind == "permission_checked"
+    assert payload == {
+        "sequence": 3,
+        "step": 1,
+        "call_id": "call-1",
+        "outcome": "rejected",
+        "reason": "用户拒绝本次调用",
+    }
+    assert event_from_record(record(kind, payload)) == event
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"outcome": "future-outcome"},
+        {"reason": " "},
+        {"step": 0},
+    ],
+)
+def test_invalid_permission_checked_fails_closed(changes: dict[str, object]) -> None:
+    from coding_agent.errors import SessionFormatError
+
+    payload = {
+        "sequence": 3,
+        "step": 1,
+        "call_id": "call-1",
+        "outcome": "denied",
+        "reason": "rule:deny",
+    } | changes
+    with pytest.raises(SessionFormatError, match="permission_checked"):
+        event_from_record(record("permission_checked", payload))
+
+
+def test_permission_checked_requires_call_id() -> None:
+    from coding_agent.errors import SessionFormatError
+
+    with pytest.raises(SessionFormatError, match="permission_checked"):
+        event_from_record(
+            record(
+                "permission_checked",
+                {"sequence": 3, "step": 1, "outcome": "denied", "reason": "deny"},
+            )
+        )

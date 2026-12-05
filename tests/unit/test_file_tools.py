@@ -6,13 +6,32 @@ import pytest
 
 from coding_agent.file_tools import register_file_tools
 from coding_agent.messages import ToolCall
+from coding_agent.permissions import (
+    ApprovalService,
+    Decision,
+    PermissionMode,
+    PermissionPolicy,
+    PermissionRule,
+    ToolAccess,
+)
 from coding_agent.tools import ToolContext, ToolRegistry
 from coding_agent.workspace import Workspace
 
 
 def registry_for(root: Path, *, allow_write: bool = False) -> ToolRegistry:
-    registry = ToolRegistry()
-    register_file_tools(registry, Workspace(root), allow_write=allow_write)
+    rules = (
+        (
+            PermissionRule(tool="write_file", effect=Decision.ALLOW),
+            PermissionRule(tool="edit_file", effect=Decision.ALLOW),
+        )
+        if allow_write
+        else ()
+    )
+    mode = PermissionMode.SUPERVISED if allow_write else PermissionMode.READ_ONLY
+    registry = ToolRegistry(
+        approvals=ApprovalService(PermissionPolicy(mode, rules=rules))
+    )
+    register_file_tools(registry, Workspace(root))
     return registry
 
 
@@ -31,6 +50,15 @@ def test_file_tools_are_registered_with_bounded_schemas(tmp_path: Path) -> None:
         "list_files",
         "read_file",
         "search_text",
+        "write_file",
+        "edit_file",
+    ]
+    assert [item.access for item in definitions] == [
+        ToolAccess.READ,
+        ToolAccess.READ,
+        ToolAccess.READ,
+        ToolAccess.WRITE,
+        ToolAccess.WRITE,
     ]
     assert all(item.parameters["additionalProperties"] is False for item in definitions)
     assert definitions[0].parameters["properties"]["limit"]["maximum"] == 500
@@ -108,20 +136,24 @@ def test_programming_errors_are_not_converted_to_tool_feedback(tmp_path: Path) -
         dispatch(registry, "list_files", "{}")
 
 
-def test_write_tools_are_opt_in_with_strict_schemas(tmp_path: Path) -> None:
-    assert [item.name for item in registry_for(tmp_path).definitions] == [
-        "list_files",
-        "read_file",
-        "search_text",
-    ]
-    definitions = registry_for(tmp_path, allow_write=True).definitions
-    assert [item.name for item in definitions] == [
+def test_write_tools_are_visible_but_still_require_permission(tmp_path: Path) -> None:
+    read_only = registry_for(tmp_path)
+    assert [item.name for item in read_only.definitions] == [
         "list_files",
         "read_file",
         "search_text",
         "write_file",
         "edit_file",
     ]
+    denied = dispatch(
+        read_only,
+        "write_file",
+        '{"path":"blocked.txt","content":"不应写入"}',
+    )
+    assert json.loads(denied.content)["error"]["type"] == "permission_denied"
+    assert not (tmp_path / "blocked.txt").exists()
+
+    definitions = registry_for(tmp_path, allow_write=True).definitions
     write = definitions[3].parameters
     edit = definitions[4].parameters
     assert write["required"] == ["path", "content"]
@@ -189,7 +221,7 @@ def test_failed_mutations_are_json_and_preserve_bytes(tmp_path: Path) -> None:
 
 
 def test_invalid_write_schema_never_reaches_workspace(tmp_path: Path) -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(approvals=ApprovalService(PermissionPolicy()))
 
     class NoCallsWorkspace:
         def write_file(self, *args: object, **kwargs: object) -> None:
@@ -198,7 +230,7 @@ def test_invalid_write_schema_never_reaches_workspace(tmp_path: Path) -> None:
         def edit_file(self, *args: object, **kwargs: object) -> None:
             raise AssertionError("非法参数不应进入 Workspace")
 
-    register_file_tools(registry, NoCallsWorkspace(), allow_write=True)  # type: ignore[arg-type]
+    register_file_tools(registry, NoCallsWorkspace())  # type: ignore[arg-type]
     extra = dispatch(registry, "write_file", '{"path":"a","content":"x","force":true}')
     empty = dispatch(registry, "edit_file", '{"path":"a","old_text":"","new_text":"x"}')
 
@@ -207,7 +239,16 @@ def test_invalid_write_schema_never_reaches_workspace(tmp_path: Path) -> None:
 
 
 def test_mutation_programming_errors_are_not_tool_feedback(tmp_path: Path) -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(
+        approvals=ApprovalService(
+            PermissionPolicy(
+                rules=(
+                    PermissionRule(tool="write_file", effect=Decision.ALLOW),
+                    PermissionRule(tool="edit_file", effect=Decision.ALLOW),
+                )
+            )
+        )
+    )
 
     class BrokenWorkspace:
         def write_file(self, *args: object, **kwargs: object) -> None:
@@ -216,7 +257,7 @@ def test_mutation_programming_errors_are_not_tool_feedback(tmp_path: Path) -> No
         def edit_file(self, *args: object, **kwargs: object) -> None:
             raise RuntimeError("edit bug")
 
-    register_file_tools(registry, BrokenWorkspace(), allow_write=True)  # type: ignore[arg-type]
+    register_file_tools(registry, BrokenWorkspace())  # type: ignore[arg-type]
     with pytest.raises(RuntimeError, match="write bug"):
         dispatch(registry, "write_file", '{"path":"a","content":"x"}')
     with pytest.raises(RuntimeError, match="edit bug"):

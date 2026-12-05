@@ -12,6 +12,13 @@ from coding_agent.agent import AgentResult
 from coding_agent.errors import StepLimitExceeded
 from coding_agent.executor import CommandResult, ShellExecutor
 from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
+from coding_agent.permissions import (
+    ApprovalService,
+    Decision,
+    PermissionMode,
+    PermissionPolicy,
+    PermissionRule,
+)
 from coding_agent.review import GitDiffResult
 from coding_agent.sessions import user_data_dir
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
@@ -40,14 +47,16 @@ def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
 
 
-def tool_names(root: Path, allow_shell: bool, allow_write: bool) -> list[str]:
-    registry = cli.build_tools(
-        executor=ShellExecutor(workspace=root),
-        workspace=Workspace(root),
-        allow_shell=allow_shell,
-        allow_write=allow_write,
-    )
-    return [tool.name for tool in registry.definitions]
+def cli_approvals(*, allow_shell: bool, allow_write: bool) -> ApprovalService:
+    rules = []
+    if allow_write:
+        rules.extend(
+            PermissionRule(tool=name, effect=Decision.ALLOW)
+            for name in ("write_file", "edit_file")
+        )
+    if allow_shell:
+        rules.append(PermissionRule(tool="shell", effect=Decision.ALLOW))
+    return ApprovalService(PermissionPolicy(rules=tuple(rules)))
 
 
 def test_help_supports_legacy_windows_console_encoding(
@@ -78,60 +87,50 @@ def test_shell_requires_explicit_opt_in(
     assert "OPENAI_API_KEY" in capsys.readouterr().err
 
 
-def test_shell_is_opt_in_and_read_tools_are_always_available(tmp_path: Path) -> None:
-    assert tool_names(tmp_path, allow_shell=False, allow_write=False) == [
-        "list_files",
-        "read_file",
-        "search_text",
-    ]
-    assert tool_names(tmp_path, allow_shell=True, allow_write=False) == [
-        "list_files",
-        "read_file",
-        "search_text",
-        "shell",
-        "finish",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("allow_write", "allow_shell", "expected"),
-    [
-        (False, False, ["list_files", "read_file", "search_text"]),
-        (
-            False,
-            True,
-            ["list_files", "read_file", "search_text", "shell", "finish"],
-        ),
-        (
-            True,
-            False,
-            ["list_files", "read_file", "search_text", "write_file", "edit_file"],
-        ),
-        (
-            True,
-            True,
-            [
-                "list_files",
-                "read_file",
-                "search_text",
-                "write_file",
-                "edit_file",
-                "shell",
-                "finish",
-            ],
-        ),
-    ],
-)
-def test_write_and_shell_have_independent_opt_ins(
-    tmp_path: Path,
-    allow_write: bool,
-    allow_shell: bool,
-    expected: list[str],
+def test_allow_write_does_not_allow_shell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert (
-        tool_names(tmp_path, allow_write=allow_write, allow_shell=allow_shell)
-        == expected
+    executor = ShellExecutor(workspace=tmp_path)
+
+    async def unexpected_execute(command: str, *, timeout: float) -> CommandResult:
+        raise AssertionError("allow_write 不得执行 Shell")
+
+    monkeypatch.setattr(executor, "execute", unexpected_execute)
+    registry = cli.build_tools(
+        executor=executor,
+        workspace=Workspace(tmp_path),
+        approvals=cli_approvals(allow_write=True, allow_shell=False),
     )
+
+    written = dispatch_tool(registry, "write_file", {"path": "a.txt", "content": "a"})
+    shell = dispatch_tool(registry, "shell", {"command": "pwd"})
+
+    assert written.is_error is False
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "a"
+    assert json.loads(shell.content)["error"]["type"] == "approval_unavailable"
+
+
+def test_allow_shell_does_not_allow_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executor = ShellExecutor(workspace=tmp_path)
+
+    async def successful_execute(command: str, *, timeout: float) -> CommandResult:
+        return CommandResult(exit_code=0, stdout="ok", stderr="", timed_out=False)
+
+    monkeypatch.setattr(executor, "execute", successful_execute)
+    registry = cli.build_tools(
+        executor=executor,
+        workspace=Workspace(tmp_path),
+        approvals=cli_approvals(allow_write=False, allow_shell=True),
+    )
+
+    shell = dispatch_tool(registry, "shell", {"command": "pwd"})
+    written = dispatch_tool(registry, "write_file", {"path": "b.txt", "content": "b"})
+
+    assert shell.is_error is False
+    assert json.loads(written.content)["error"]["type"] == "approval_unavailable"
+    assert not (tmp_path / "b.txt").exists()
 
 
 def dispatch_tool(
@@ -159,8 +158,7 @@ def test_cli_records_failed_shell_result_for_finish(
     registry = cli.build_tools(
         executor=executor,
         workspace=Workspace(tmp_path),
-        allow_shell=True,
-        allow_write=False,
+        approvals=cli_approvals(allow_shell=True, allow_write=False),
     )
 
     shell_result = dispatch_tool(registry, "shell", {"command": "pytest -q"})
@@ -196,8 +194,7 @@ def test_cli_records_successful_shell_result_and_finishes_with_real_diff(
     registry = cli.build_tools(
         executor=executor,
         workspace=Workspace(tmp_path),
-        allow_shell=True,
-        allow_write=False,
+        approvals=cli_approvals(allow_shell=True, allow_write=False),
     )
 
     missing = dispatch_tool(
@@ -457,8 +454,7 @@ def test_cancelled_shell_is_not_recorded_as_finish_evidence(
         registry = cli.build_tools(
             executor=executor,
             workspace=Workspace(tmp_path),
-            allow_shell=True,
-            allow_write=False,
+            approvals=cli_approvals(allow_shell=True, allow_write=False),
         )
         task = asyncio.create_task(
             registry.dispatch(
@@ -803,3 +799,217 @@ def test_cli_explicit_fork_can_leave_failed_active_branch(
         "恢复任务",
     ]
     assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+
+
+def test_all_builtin_tools_are_visible_under_read_only(tmp_path: Path) -> None:
+    approvals = ApprovalService(PermissionPolicy(PermissionMode.READ_ONLY))
+    registry = cli.build_tools(
+        executor=ShellExecutor(workspace=tmp_path),
+        workspace=Workspace(tmp_path),
+        approvals=approvals,
+    )
+
+    assert [tool.name for tool in registry.definitions] == [
+        "list_files",
+        "read_file",
+        "search_text",
+        "write_file",
+        "edit_file",
+        "shell",
+        "finish",
+    ]
+
+
+def test_permission_mode_defaults_to_supervised() -> None:
+    args = cli.build_parser().parse_args(["--prompt", "任务"])
+
+    assert args.permission_mode == "supervised"
+    assert args.trust_workspace is False
+
+
+def test_autonomous_requires_current_invocation_trust(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_model_environment(monkeypatch)
+
+    exit_code = cli.main(["--prompt", "修改代码", "--permission-mode", "autonomous"])
+
+    assert exit_code == 2
+    assert "信任" in capsys.readouterr().err
+    assert not (user_data_dir() / "sessions").exists()
+
+
+@pytest.mark.parametrize("option", ["--allow-write", "--allow-shell"])
+def test_read_only_rejects_conflicting_legacy_allow_flags(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+) -> None:
+    set_model_environment(monkeypatch)
+
+    exit_code = cli.main(
+        ["--prompt", "修改代码", "--permission-mode", "read-only", option]
+    )
+
+    assert exit_code == 2
+    assert "read-only" in capsys.readouterr().err
+    assert not (user_data_dir() / "sessions").exists()
+
+
+def test_autonomous_rejects_legacy_wildcard_shell_allow(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_model_environment(monkeypatch)
+
+    exit_code = cli.main(
+        [
+            "--prompt",
+            "修改代码",
+            "--permission-mode",
+            "autonomous",
+            "--trust-workspace",
+            "--allow-shell",
+        ]
+    )
+
+    assert exit_code == 2
+    assert "精确 command" in capsys.readouterr().err
+    assert not (user_data_dir() / "sessions").exists()
+
+
+def test_terminal_approval_writes_prompt_only_to_stderr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from coding_agent.permissions import ApprovalRequest
+
+    monkeypatch.setattr("builtins.input", lambda: " YES ")
+    response = asyncio.run(
+        cli.TerminalApprovalHandler().request(
+            ApprovalRequest(
+                call_id="write-1", tool_name="write_file", summary="write_file: a.txt"
+            )
+        )
+    )
+    captured = capsys.readouterr()
+
+    assert response.approved is True
+    assert captured.out == ""
+    assert "write_file: a.txt" in captured.err
+
+
+def test_terminal_approval_eof_is_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from coding_agent.permissions import ApprovalRequest
+
+    def eof() -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", eof)
+    response = asyncio.run(
+        cli.TerminalApprovalHandler().request(
+            ApprovalRequest(call_id="write-1", tool_name="write_file", summary="write")
+        )
+    )
+
+    assert response.approved is False
+    assert response.feedback == "审批输入不可用"
+
+
+class WriteThenFinalModel:
+    def __init__(self) -> None:
+        self.requests: list[ModelRequest] = []
+
+    async def complete(self, request: ModelRequest) -> ModelResponse:
+        self.requests.append(request)
+        if len(self.requests) == 1:
+            return ModelResponse(
+                content="",
+                model=request.model,
+                tool_calls=(
+                    ToolCall(
+                        id="write-1",
+                        name="write_file",
+                        arguments=json.dumps({"path": "created.txt", "content": "new"}),
+                    ),
+                ),
+            )
+        return ModelResponse(content="处理完成", model=request.model)
+
+
+def install_write_then_final_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> WriteThenFinalModel:
+    model = WriteThenFinalModel()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: ClosableClient())
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", lambda *, client: model)
+    return model
+
+
+def test_non_interactive_supervised_write_fails_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    model = install_write_then_final_model(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: False)
+
+    def unexpected_input() -> str:
+        raise AssertionError("非交互运行不得读取键盘")
+
+    monkeypatch.setattr("builtins.input", unexpected_input)
+
+    exit_code = cli.main(["--prompt", "创建文件"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0, captured.err
+    assert captured.out == "处理完成\n"
+    assert captured.err == ""
+    assert not (tmp_path / "created.txt").exists()
+    feedback = model.requests[1].messages[-1].content
+    assert json.loads(feedback)["error"]["type"] == "approval_unavailable"
+
+
+def test_interactive_approval_executes_once_without_polluting_stdout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    model = install_write_then_final_model(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
+    answers = iter(["y"])
+    monkeypatch.setattr("builtins.input", lambda: next(answers))
+
+    exit_code = cli.main(["--prompt", "创建文件"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0, captured.err
+    assert captured.out == "处理完成\n"
+    assert "write_file: created.txt" in captured.err
+    assert "new" not in captured.err
+    assert (tmp_path / "created.txt").read_text(encoding="utf-8") == "new"
+    assert json.loads(model.requests[1].messages[-1].content)["type"] == "file_written"
+
+
+def test_invalid_trusted_project_config_precedes_session_creation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_model_environment(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    config = tmp_path / ".coding-agent" / "permissions.toml"
+    config.parent.mkdir()
+    config.write_text("not valid TOML [", encoding="utf-8")
+
+    exit_code = cli.main(["--prompt", "任务", "--trust-workspace"])
+
+    assert exit_code == 2
+    assert "permissions.toml" in capsys.readouterr().err
+    assert not (user_data_dir() / "sessions").exists()

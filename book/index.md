@@ -46,10 +46,11 @@
 - [第 11 章：事件协议——分离运行事实与模型消息](foundations/11-event-protocol.md)
 - [第 12 章：JSONL 会话与断点恢复](core/12-jsonl-session-resume.md)
 - [第 13 章：会话树、分叉与分支切换](core/13-session-tree-branching.md)
+- [第 14 章：统一权限、审批与工作区信任](core/14-permissions-and-trust.md)
 
 ## 后续章节
 
-- 第 14 章：统一权限、审批与工作区信任（尚未开始）。
+- 第 15 章：Executor 抽象与 Docker 隔离（尚未开始）。
 
 ## 本地阅读
 
@@ -66,4 +67,4 @@ uv run zensical build
 
 ## 安全提示
 
-当前 CLI 默认只提供 Workspace 内的只读文件工具；`--allow-write` 会额外允许创建文件，以及在完整读取和版本检查后覆盖或精确编辑文本文件；`--allow-shell` 则独立允许模型生成的 Shell 命令以当前操作系统用户权限执行。两个开关互不隐含。Workspace、敏感路径清单和命令工作目录都不是安全沙箱，获授权的 Shell 可以绕过文件工具规则。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+当前 CLI 默认使用 `supervised`：读取默认允许，写入和 Shell 默认逐次审批；非交互环境没有审批界面时失败关闭。`read-only` 硬拒绝写入和 Shell；`autonomous` 必须配合本次 `--trust-workspace`，Shell 仍需完整命令的精确 allow。旧 `--allow-write` 与 `--allow-shell` 是彼此独立的显式 allow 规则，不再控制工具是否注册。统一权限、Workspace、敏感路径清单、工作区信任和危险标记都不是安全沙箱，获授权的 Shell 可以绕过文件工具规则。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。

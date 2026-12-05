@@ -13,6 +13,17 @@ from coding_agent.errors import AgentError, ConfigurationError
 from coding_agent.executor import ShellExecutor, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.permissions import (
+    ApprovalRequest,
+    ApprovalResponse,
+    ApprovalService,
+    Decision,
+    PermissionMode,
+    PermissionPolicy,
+    PermissionRule,
+    ToolAccess,
+)
+from coding_agent.project_permissions import load_project_permission_rules
 from coding_agent.review import GitDiffProvider
 from coding_agent.sessions import JsonlSessionStore, user_data_dir
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
@@ -37,62 +48,75 @@ def build_tools(
     *,
     executor: ShellExecutor,
     workspace: Workspace,
-    allow_shell: bool,
-    allow_write: bool,
+    approvals: ApprovalService,
 ) -> ToolRegistry:
-    registry = ToolRegistry()
-    register_file_tools(registry, workspace, allow_write=allow_write)
+    registry = ToolRegistry(approvals=approvals)
+    register_file_tools(registry, workspace)
 
-    if allow_shell:
-        journal = CommandJournal()
+    journal = CommandJournal()
 
-        async def shell(
-            arguments: dict[str, object], context: ToolContext
-        ) -> ToolResult:
-            command = str(arguments["command"])
-            result = await executor.execute(command, timeout=context.timeout)
-            journal.record(command, result)
-            return ToolResult(
-                content=format_observation(result),
-                is_error=result.timed_out or result.exit_code != 0,
-            )
+    async def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
+        command = str(arguments["command"])
+        result = await executor.execute(command, timeout=context.timeout)
+        journal.record(command, result)
+        return ToolResult(
+            content=format_observation(result),
+            is_error=result.timed_out or result.exit_code != 0,
+        )
 
-        registry.register(
-            ToolDefinition(
-                name="shell",
-                description=(
-                    "在当前工作目录执行一条 Shell 命令；"
-                    "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "command": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "要执行的完整命令",
-                        }
-                    },
-                    "required": ["command"],
-                    "additionalProperties": False,
-                },
+    registry.register(
+        ToolDefinition(
+            name="shell",
+            description=(
+                "在当前工作目录执行一条 Shell 命令；"
+                "Windows 使用 PowerShell，其他系统使用 /bin/sh。"
             ),
-            shell,
-        )
-        finish = FinishTool(
-            journal=journal,
-            diff_provider=GitDiffProvider(workspace),
-        )
-        registry.register(finish.definition, finish)
+            parameters={
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "要执行的完整命令",
+                    }
+                },
+                "required": ["command"],
+                "additionalProperties": False,
+            },
+            access=ToolAccess.SHELL,
+        ),
+        shell,
+    )
+    finish = FinishTool(
+        journal=journal,
+        diff_provider=GitDiffProvider(workspace),
+    )
+    registry.register(finish.definition, finish)
     return registry
+
+
+class TerminalApprovalHandler:
+    """面向当前单次 CLI 的审批界面；Core 不依赖终端。"""
+
+    async def request(self, request: ApprovalRequest) -> ApprovalResponse:
+        print("需要批准工具调用：", file=sys.stderr)
+        print(request.summary, file=sys.stderr)
+        print("输入 y 或 yes 批准，其他输入拒绝。", file=sys.stderr)
+        try:
+            answer = input()
+        except EOFError:
+            return ApprovalResponse(approved=False, feedback="审批输入不可用")
+        approved = answer.strip().casefold() in {"y", "yes"}
+        return ApprovalResponse(
+            approved=approved,
+            feedback="" if approved else "用户拒绝本次调用",
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="coding-agent",
-        description=(
-            "M2：默认只读的编码 Agent；写文件和 Shell 需分别显式授权，均不是沙箱"
-        ),
+        description=("M3：统一权限的编码 Agent；默认逐次审批写入与 Shell，均不是沙箱"),
     )
     parser.add_argument("--prompt", required=True, help="要完成的任务")
     session_group = parser.add_mutually_exclusive_group()
@@ -110,6 +134,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--switch",
         metavar="EVENT_ID",
         help="切换到当前工作区最近会话的已有内容叶节点，再运行新提示",
+    )
+    parser.add_argument(
+        "--permission-mode",
+        choices=[mode.value for mode in PermissionMode],
+        default=PermissionMode.SUPERVISED.value,
+        help="权限模式：read-only、supervised（默认）或 autonomous",
+    )
+    parser.add_argument(
+        "--trust-workspace",
+        action="store_true",
+        help="仅本次信任 resolved 当前工作区，并允许读取其项目权限规则",
     )
     parser.add_argument(
         "--allow-write",
@@ -149,6 +184,30 @@ async def _run(args: argparse.Namespace) -> int:
         command_timeout=args.command_timeout,
     )
     root = Path.cwd().resolve()
+    workspace = Workspace(root)
+    trusted = bool(args.trust_workspace)
+    mode = PermissionMode(args.permission_mode)
+    if mode is PermissionMode.READ_ONLY and (args.allow_write or args.allow_shell):
+        raise ConfigurationError("read-only 不能与 --allow-write 或 --allow-shell 同用")
+
+    rules = list(load_project_permission_rules(workspace, trusted=trusted))
+    if args.allow_write:
+        rules.extend(
+            PermissionRule(tool=name, effect=Decision.ALLOW)
+            for name in ("write_file", "edit_file")
+        )
+    if args.allow_shell:
+        rules.append(PermissionRule(tool="shell", effect=Decision.ALLOW))
+    policy = PermissionPolicy(mode, rules=tuple(rules), trusted=trusted)
+    handler = (
+        TerminalApprovalHandler()
+        if sys.stdin.isatty() and sys.stderr.isatty()
+        else None
+    )
+    approvals = ApprovalService(policy, handler)
+    executor = ShellExecutor(workspace=root)
+    tools = build_tools(executor=executor, workspace=workspace, approvals=approvals)
+
     store = JsonlSessionStore(user_data_dir())
     if args.fork is not None:
         session = store.fork_latest(root, args.fork)
@@ -159,14 +218,6 @@ async def _run(args: argparse.Namespace) -> int:
     else:
         session = store.create(root)
     with session:
-        executor = ShellExecutor(workspace=root)
-        workspace = Workspace(root)
-        tools = build_tools(
-            executor=executor,
-            workspace=workspace,
-            allow_shell=args.allow_shell,
-            allow_write=args.allow_write,
-        )
         async with httpx.AsyncClient(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}"},

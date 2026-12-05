@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850" viewBox="0 0 1400 850" role="img" aria-labelledby="title desc">
+  <title id="title">工作区信任与项目权限规则边界</title>
+  <desc id="desc">未信任工作区不读取项目权限文件。显式本次信任后，当前解析工作区可以有界读取固定 TOML，合并命令行规则并创建权限策略。自主模式仍只允许精确命令，信任不会持久化，也不是沙箱。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .section { font: 700 22px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .text { font: 17px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1400" height="850" fill="#f8fafc"/>
+  <text x="60" y="60" class="title">信任是配置加载边界，不是永久授权</text>
+  <text x="60" y="94" class="text">作用域：本次进程 · Path.cwd().resolve() 指向的当前工作区</text>
+
+  <rect x="55" y="135" rx="20" ry="20" width="560" height="250" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <text x="85" y="178" class="section">未传 --trust-workspace</text>
+  <rect x="85" y="205" rx="12" ry="12" width="210" height="90" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="190" y="242" text-anchor="middle" class="section">Workspace</text>
+  <text x="190" y="272" text-anchor="middle" class="text">普通读取仍可进行</text>
+  <rect x="370" y="205" rx="12" ry="12" width="210" height="90" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+  <text x="475" y="240" text-anchor="middle" class="section">permissions.toml</text>
+  <text x="475" y="270" text-anchor="middle" class="text">不解析，不读取</text>
+  <path d="M295 250 H370" class="arrow" stroke-dasharray="7 5"/>
+  <text x="85" y="340" class="text">load_project_permission_rules(..., trusted=False)</text>
+  <text x="85" y="366" class="small">立即返回空规则；即使项目配置损坏，也不进入加载流程</text>
+
+  <rect x="785" y="135" rx="20" ry="20" width="560" height="250" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+  <text x="815" y="178" class="section">显式传入 --trust-workspace</text>
+  <rect x="815" y="205" rx="12" ry="12" width="210" height="90" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="920" y="240" text-anchor="middle" class="section">resolved cwd</text>
+  <text x="920" y="270" text-anchor="middle" class="text">只信任当前目录</text>
+  <rect x="1100" y="205" rx="12" ry="12" width="210" height="90" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1205" y="237" text-anchor="middle" class="section">项目 TOML</text>
+  <text x="1205" y="264" text-anchor="middle" class="small">非链接 · 普通文件</text>
+  <text x="1205" y="286" text-anchor="middle" class="small">UTF-8 · ≤ 65536 字节</text>
+  <path d="M1025 250 H1100" class="arrow"/>
+  <text x="815" y="340" class="text">严格读取 [[rules]] 的 tool / effect / command</text>
+  <text x="815" y="366" class="small">无效 TOML、未知字段、类型错误或超限均失败关闭</text>
+
+  <rect x="210" y="460" rx="18" ry="18" width="980" height="125" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="700" y="505" text-anchor="middle" class="section">PermissionPolicy：项目规则 + 本次 CLI 规则</text>
+  <text x="700" y="540" text-anchor="middle" class="text">read-only：写入与 Shell 硬拒绝 · supervised：写入与 Shell 默认询问</text>
+  <text x="700" y="567" text-anchor="middle" class="text">autonomous：读写默认允许；Shell 仅精确 command allow，危险标记继续拒绝</text>
+  <path d="M475 385 V425 H700 V460" class="arrow"/>
+  <path d="M920 385 V425 H700 V460" class="arrow"/>
+
+  <rect x="55" y="650" rx="18" ry="18" width="400" height="120" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="255" y="692" text-anchor="middle" class="section">非持久信任</text>
+  <text x="255" y="725" text-anchor="middle" class="text">不写信任数据库，不记住选择</text>
+  <text x="255" y="750" text-anchor="middle" class="small">新进程、恢复、fork、switch 都要重新判断</text>
+
+  <rect x="500" y="650" rx="18" ry="18" width="400" height="120" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+  <text x="700" y="692" text-anchor="middle" class="section">Workspace 不是沙箱</text>
+  <text x="700" y="725" text-anchor="middle" class="text">已授权 Shell 以当前用户权限运行</text>
+  <text x="700" y="750" text-anchor="middle" class="small">可绕过文件工具规则与敏感路径清单</text>
+
+  <rect x="945" y="650" rx="18" ry="18" width="400" height="120" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="1145" y="692" text-anchor="middle" class="section">隔离属于下一章</text>
+  <text x="1145" y="725" text-anchor="middle" class="text">第 15 章：Executor 与 Docker</text>
+  <text x="1145" y="750" text-anchor="middle" class="small">本章不宣称无人值守 autonomous 已安全</text>
+
+  <text x="60" y="815" class="small">信任只决定“能否读取规则”和 autonomous 的启动资格；具体调用仍须经过统一权限决策与审批。</text>
+</svg>

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from coding_agent.executor import CommandResult
+from coding_agent.permissions import ToolAccess
 from coding_agent.review import GitDiffError, GitDiffResult
 from coding_agent.tools import ToolContext, ToolDefinition, ToolResult
 
@@ -59,6 +60,7 @@ class FinishTool:
                 "required": ["summary", "verification_command"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.READ,
         )
 
     @property

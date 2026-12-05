@@ -10,6 +10,12 @@ from coding_agent.agent import Agent, AgentConfig
 from coding_agent.cli import build_tools
 from coding_agent.executor import ShellExecutor
 from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.permissions import (
+    ApprovalService,
+    Decision,
+    PermissionPolicy,
+    PermissionRule,
+)
 from coding_agent.workspace import Workspace
 from conftest import FakeModel
 
@@ -73,8 +79,15 @@ def make_agent(
     tools = build_tools(
         executor=executor,
         workspace=workspace,
-        allow_shell=True,
-        allow_write=True,
+        approvals=ApprovalService(
+            PermissionPolicy(
+                rules=(
+                    PermissionRule(tool="write_file", effect=Decision.ALLOW),
+                    PermissionRule(tool="edit_file", effect=Decision.ALLOW),
+                    PermissionRule(tool="shell", effect=Decision.ALLOW),
+                )
+            )
+        ),
     )
     model = FakeModel(responses)
     agent = Agent(

@@ -1,3 +1,4 @@
+import asyncio
 import inspect
 import json
 from collections.abc import Awaitable, Callable, Mapping
@@ -8,6 +9,15 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 
 from coding_agent.messages import ToolCall
+from coding_agent.permissions import (
+    ApprovalService,
+    PermissionAudit,
+    PermissionMode,
+    PermissionOutcome,
+    PermissionPolicy,
+    PermissionRequest,
+    ToolAccess,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,6 +25,7 @@ class ToolDefinition:
     name: str
     description: str
     parameters: Mapping[str, Any]
+    access: ToolAccess
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +46,7 @@ class ToolResult:
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     timeout: float
+    permission_observer: Callable[[PermissionAudit], None] | None = None
 
     def __post_init__(self) -> None:
         if self.timeout <= 0:
@@ -48,10 +60,13 @@ ToolHandler = Callable[
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
+    def __init__(self, *, approvals: ApprovalService | None = None) -> None:
         self._definitions: dict[str, ToolDefinition] = {}
         self._handlers: dict[str, ToolHandler] = {}
         self._validators: dict[str, Draft202012Validator] = {}
+        self._approvals = approvals or ApprovalService(
+            PermissionPolicy(mode=PermissionMode.READ_ONLY)
+        )
 
     @property
     def definitions(self) -> tuple[ToolDefinition, ...]:
@@ -86,6 +101,42 @@ class ToolRegistry:
             self._validators[call.name].validate(arguments)
         except ValidationError as exc:
             return self._error("invalid_arguments", exc.message)
+
+        try:
+            authorization = await self._approvals.authorize(
+                PermissionRequest(
+                    call_id=call.id,
+                    tool_name=call.name,
+                    access=definition.access,
+                    arguments=arguments,
+                )
+            )
+        except asyncio.CancelledError:
+            if context.permission_observer is not None:
+                context.permission_observer(
+                    PermissionAudit(
+                        call_id=call.id,
+                        outcome=PermissionOutcome.CANCELLED,
+                        reason="审批等待已取消",
+                    )
+                )
+            raise
+        if context.permission_observer is not None:
+            context.permission_observer(
+                PermissionAudit(
+                    call_id=call.id,
+                    outcome=authorization.outcome,
+                    reason=authorization.reason,
+                )
+            )
+        if not authorization.allowed:
+            error_type = {
+                PermissionOutcome.DENIED: "permission_denied",
+                PermissionOutcome.REJECTED: "approval_rejected",
+                PermissionOutcome.UNAVAILABLE: "approval_unavailable",
+            }[authorization.outcome]
+            return self._error(error_type, authorization.reason)
+
         result = self._handlers[call.name](arguments, context)
         if inspect.isawaitable(result):
             result = await result

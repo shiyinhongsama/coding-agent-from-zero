@@ -17,6 +17,7 @@ _CONTENT_KINDS = {
     "model_response_received",
     "tool_call_started",
     "tool_result_received",
+    "permission_checked",
     "run_completed",
     "run_failed",
     "run_cancelled",

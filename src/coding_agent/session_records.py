@@ -6,6 +6,7 @@ from coding_agent.errors import SessionFormatError
 from coding_agent.events import (
     AgentEvent,
     ModelResponseReceived,
+    PermissionChecked,
     RunCancelled,
     RunCompleted,
     RunFailed,
@@ -15,6 +16,7 @@ from coding_agent.events import (
     ToolResultReceived,
 )
 from coding_agent.messages import Message, ModelResponse, Role, ToolCall, Usage
+from coding_agent.permissions import PermissionOutcome
 from coding_agent.tools import ToolResult
 
 FORMAT_VERSION = 1
@@ -207,6 +209,14 @@ def event_to_payload(event: AgentEvent) -> tuple[str, dict[str, Any]]:
             call_id=event.call_id,
             result=_encode_result(event.result),
         )
+    elif isinstance(event, PermissionChecked):
+        kind = "permission_checked"
+        payload.update(
+            step=event.step,
+            call_id=event.call_id,
+            outcome=event.outcome.value,
+            reason=event.reason,
+        )
     elif isinstance(event, RunCompleted):
         kind = "run_completed"
         payload.update(answer=event.answer, steps=event.steps)
@@ -228,6 +238,7 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
         "model_response_received",
         "tool_call_started",
         "tool_result_received",
+        "permission_checked",
         "run_completed",
         "run_failed",
         "run_cancelled",
@@ -268,6 +279,14 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
                 step=payload["step"],
                 call_id=payload["call_id"],
                 result=_decode_result(payload["result"]),
+            )
+        if record.kind == "permission_checked":
+            return PermissionChecked(
+                **common,
+                step=payload["step"],
+                call_id=payload["call_id"],
+                outcome=PermissionOutcome(payload["outcome"]),
+                reason=payload["reason"],
             )
         if record.kind == "run_completed":
             return RunCompleted(

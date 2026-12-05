@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.permissions import PermissionOutcome
 from coding_agent.tools import ToolResult
 
 
@@ -70,6 +71,20 @@ class ToolResultReceived(StepEvent):
 
 
 @dataclass(frozen=True, slots=True)
+class PermissionChecked(StepEvent):
+    call_id: str
+    outcome: PermissionOutcome
+    reason: str
+
+    def __post_init__(self) -> None:
+        StepEvent.__post_init__(self)
+        if not self.call_id.strip():
+            raise ValueError("权限事件 call_id 不能为空")
+        if not self.reason.strip():
+            raise ValueError("权限事件 reason 不能为空")
+
+
+@dataclass(frozen=True, slots=True)
 class RunCompleted(Event):
     answer: str
     steps: int
@@ -111,6 +126,7 @@ AgentEvent = (
     | ModelResponseReceived
     | ToolCallStarted
     | ToolResultReceived
+    | PermissionChecked
     | RunCompleted
     | RunFailed
     | RunCancelled

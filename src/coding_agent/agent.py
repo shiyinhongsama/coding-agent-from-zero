@@ -14,6 +14,7 @@ from coding_agent.events import (
     AgentEvent,
     EventDispatcher,
     ModelResponseReceived,
+    PermissionChecked,
     RunCancelled,
     RunCompleted,
     RunFailed,
@@ -24,6 +25,7 @@ from coding_agent.events import (
 )
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import Model
+from coding_agent.permissions import PermissionAudit
 from coding_agent.sessions import SessionSink
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 
@@ -225,6 +227,21 @@ class Agent:
                     active_step = None
                     continue
 
+                def observe_permission(
+                    audit: PermissionAudit, *, step: int = steps
+                ) -> None:
+                    publish(
+                        PermissionChecked(
+                            run_id=run_id,
+                            turn_id=turn_id,
+                            sequence=next_sequence(),
+                            step=step,
+                            call_id=audit.call_id,
+                            outcome=audit.outcome,
+                            reason=audit.reason,
+                        )
+                    )
+
                 step_failed = False
                 for call in response.tool_calls:
                     remaining = self._remaining(started)
@@ -242,7 +259,8 @@ class Agent:
                     result = await self._tools.dispatch(
                         call,
                         context=ToolContext(
-                            timeout=min(self._config.command_timeout, remaining)
+                            timeout=min(self._config.command_timeout, remaining),
+                            permission_observer=observe_permission,
                         ),
                     )
                     terminal = (

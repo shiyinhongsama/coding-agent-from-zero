@@ -17,6 +17,7 @@ from coding_agent.events import (
     AgentEvent,
     EventDispatcher,
     ModelResponseReceived,
+    PermissionChecked,
     RunCancelled,
     RunCompleted,
     RunFailed,
@@ -28,6 +29,13 @@ from coding_agent.events import (
 from coding_agent.executor import CommandResult, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.messages import ModelRequest, ModelResponse, ToolCall
+from coding_agent.permissions import (
+    ApprovalService,
+    Decision,
+    PermissionPolicy,
+    PermissionRule,
+    ToolAccess,
+)
 from coding_agent.sessions import JsonlSessionStore
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
@@ -94,7 +102,13 @@ def config(**overrides: object) -> AgentConfig:
 
 
 def registry_for(executor: StubExecutor) -> ToolRegistry:
-    registry = ToolRegistry()
+    registry = ToolRegistry(
+        approvals=ApprovalService(
+            PermissionPolicy(
+                rules=(PermissionRule(tool="shell", effect=Decision.ALLOW),)
+            )
+        )
+    )
 
     async def shell(arguments: dict[str, object], context: ToolContext) -> ToolResult:
         result = await executor.execute(
@@ -115,6 +129,7 @@ def registry_for(executor: StubExecutor) -> ToolRegistry:
                 "required": ["command"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.SHELL,
         ),
         shell,
     )
@@ -360,6 +375,8 @@ def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
         "list_files",
         "read_file",
         "search_text",
+        "write_file",
+        "edit_file",
     ]
     assert [message.role for message in result.messages] == [
         "system",
@@ -374,6 +391,21 @@ def test_agent_reads_repository_without_shell(tmp_path: Path) -> None:
     assert observations[1]["content"] == "src/example.py:1:needle = 42"
     assert model.requests[1].messages[-2].tool_call_id == "read-1"
     assert model.requests[1].messages[-1].tool_call_id == "search-1"
+
+
+def writable_file_registry(root: Path) -> ToolRegistry:
+    registry = ToolRegistry(
+        approvals=ApprovalService(
+            PermissionPolicy(
+                rules=(
+                    PermissionRule(tool="write_file", effect=Decision.ALLOW),
+                    PermissionRule(tool="edit_file", effect=Decision.ALLOW),
+                )
+            )
+        )
+    )
+    register_file_tools(registry, Workspace(root))
+    return registry
 
 
 def test_agent_reads_edits_and_rereads_without_shell(tmp_path: Path) -> None:
@@ -411,8 +443,7 @@ def test_agent_reads_edits_and_rereads_without_shell(tmp_path: Path) -> None:
             response("已将 value 改为 2，并重读确认。"),
         ]
     )
-    registry = ToolRegistry()
-    register_file_tools(registry, Workspace(tmp_path), allow_write=True)
+    registry = writable_file_registry(tmp_path)
     agent = Agent(
         model=model,
         tools=registry,
@@ -444,8 +475,7 @@ def test_agent_reads_edits_and_rereads_without_shell(tmp_path: Path) -> None:
 
 
 def write_agent(model: FakeModel, root: Path) -> Agent:
-    registry = ToolRegistry()
-    register_file_tools(registry, Workspace(root), allow_write=True)
+    registry = writable_file_registry(root)
     return Agent(
         model=model,
         tools=registry,
@@ -528,6 +558,7 @@ def terminal_definition() -> ToolDefinition:
             "properties": {},
             "additionalProperties": False,
         },
+        access=ToolAccess.READ,
     )
 
 
@@ -655,6 +686,7 @@ def test_agent_cancellation_during_tool_finishes_handler_and_stops() -> None:
                 name="blocking",
                 description="Block until cancelled",
                 parameters={"type": "object", "additionalProperties": False},
+                access=ToolAccess.READ,
             ),
             blocking_tool,
         )
@@ -761,8 +793,10 @@ def test_tool_events_follow_execution_order_and_keep_call_ids() -> None:
         StepStarted,
         ModelResponseReceived,
         ToolCallStarted,
+        PermissionChecked,
         ToolResultReceived,
         ToolCallStarted,
+        PermissionChecked,
         ToolResultReceived,
         StepStarted,
         ModelResponseReceived,
@@ -774,7 +808,7 @@ def test_tool_events_follow_execution_order_and_keep_call_ids() -> None:
     assert [event.call_id for event in results] == ["a", "b"]
     assert [event.step for event in starts + results] == [1, 1, 1, 1]
     assert all(not event.result.is_error for event in results)
-    assert [event.sequence for event in observed] == list(range(1, 11))
+    assert [event.sequence for event in observed] == list(range(1, 13))
 
 
 def test_unknown_tool_still_emits_structured_result() -> None:
@@ -831,11 +865,12 @@ def test_terminal_tool_emits_result_before_completion() -> None:
         StepStarted,
         ModelResponseReceived,
         ToolCallStarted,
+        PermissionChecked,
         ToolResultReceived,
         RunCompleted,
     ]
-    result_event = observed[4]
-    completed_event = observed[5]
+    result_event = observed[5]
+    completed_event = observed[6]
     assert isinstance(result_event, ToolResultReceived)
     assert result_event.call_id == "finish-call"
     assert result_event.result.content == '{"status":"done"}'
@@ -1017,6 +1052,7 @@ def test_tool_cancellation_has_no_tool_result_event() -> None:
                 name="blocking",
                 description="Block until cancelled",
                 parameters={"type": "object", "additionalProperties": False},
+                access=ToolAccess.READ,
             ),
             blocking_tool,
         )
@@ -1046,6 +1082,7 @@ def test_tool_cancellation_has_no_tool_result_event() -> None:
             StepStarted,
             ModelResponseReceived,
             ToolCallStarted,
+            PermissionChecked,
             RunCancelled,
         ]
         assert isinstance(observed[-1], RunCancelled)
@@ -1320,3 +1357,155 @@ def test_fork_restores_only_active_messages_and_empty_response_feedback(
             "第三次任务",
             "第三次回答",
         ]
+
+
+def test_rejected_write_emits_permission_event_without_running_handler() -> None:
+    from coding_agent.events import PermissionChecked
+    from coding_agent.permissions import ApprovalResponse, PermissionOutcome
+
+    class RejectingApproval:
+        async def request(self, request: object) -> ApprovalResponse:
+            return ApprovalResponse(approved=False, feedback="请保留原文件")
+
+    calls: list[dict[str, object]] = []
+    registry = ToolRegistry(
+        approvals=ApprovalService(PermissionPolicy(), RejectingApproval())
+    )
+    registry.register(
+        ToolDefinition(
+            name="write_file",
+            description="Write a file",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+            access=ToolAccess.WRITE,
+        ),
+        lambda arguments, context: (
+            calls.append(arguments) or ToolResult(content="unexpected")
+        ),
+    )
+    model = FakeModel(
+        [
+            tool_response(
+                ToolCall(
+                    id="write-1",
+                    name="write_file",
+                    arguments=json.dumps({"path": "note.txt", "content": "secret"}),
+                )
+            ),
+            response("已停止修改"),
+        ]
+    )
+    dispatcher = EventDispatcher()
+    observed: list[AgentEvent] = []
+    dispatcher.subscribe(observed.append)
+    agent = Agent(
+        model=model,
+        tools=registry,
+        environment="test",
+        config=config(),
+        events=dispatcher,
+    )
+
+    result = asyncio.run(agent.run("修改 note.txt"))
+
+    assert result.answer == "已停止修改"
+    assert calls == []
+    assert [type(event) for event in observed[3:6]] == [
+        ToolCallStarted,
+        PermissionChecked,
+        ToolResultReceived,
+    ]
+    checked = observed[4]
+    assert isinstance(checked, PermissionChecked)
+    assert checked.outcome is PermissionOutcome.REJECTED
+    assert checked.reason == "请保留原文件"
+    assert checked.step == 1
+    assert "approval_rejected" in model.requests[1].messages[-1].content
+
+
+def test_cancelling_approval_emits_cancelled_permission_before_run_cancelled() -> None:
+    from coding_agent.events import PermissionChecked
+    from coding_agent.permissions import (
+        ApprovalRequest,
+        ApprovalResponse,
+        PermissionOutcome,
+    )
+
+    async def scenario() -> None:
+        waiting = asyncio.Event()
+
+        class BlockingApproval:
+            async def request(self, request: ApprovalRequest) -> ApprovalResponse:
+                waiting.set()
+                await asyncio.Event().wait()
+                raise AssertionError("unreachable")
+
+        calls: list[dict[str, object]] = []
+        registry = ToolRegistry(
+            approvals=ApprovalService(PermissionPolicy(), BlockingApproval())
+        )
+        registry.register(
+            ToolDefinition(
+                name="write_file",
+                description="Write a file",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string"},
+                        "content": {"type": "string"},
+                    },
+                    "required": ["path", "content"],
+                    "additionalProperties": False,
+                },
+                access=ToolAccess.WRITE,
+            ),
+            lambda arguments, context: (
+                calls.append(arguments) or ToolResult(content="unexpected")
+            ),
+        )
+        model = FakeModel(
+            [
+                tool_response(
+                    ToolCall(
+                        id="write-1",
+                        name="write_file",
+                        arguments=json.dumps({"path": "note.txt", "content": "x"}),
+                    )
+                )
+            ]
+        )
+        dispatcher = EventDispatcher()
+        observed: list[AgentEvent] = []
+        dispatcher.subscribe(observed.append)
+        agent = Agent(
+            model=model,
+            tools=registry,
+            environment="test",
+            config=config(),
+            events=dispatcher,
+        )
+        task = asyncio.create_task(agent.run("修改 note.txt"))
+        await asyncio.wait_for(waiting.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert calls == []
+        assert [type(event) for event in observed[-3:]] == [
+            ToolCallStarted,
+            PermissionChecked,
+            RunCancelled,
+        ]
+        checked = observed[-2]
+        assert isinstance(checked, PermissionChecked)
+        assert checked.outcome is PermissionOutcome.CANCELLED
+        assert not any(isinstance(event, ToolResultReceived) for event in observed)
+
+    asyncio.run(scenario())

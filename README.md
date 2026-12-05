@@ -6,13 +6,13 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–13 章已发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 14 章已在工作区完成，尚未发布）**。当前包括：
 
 - 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
 - 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
 - `branch_selected` 只追加 fork／switch 导航事实，不成为内容节点或模型消息；支持 `--fork EVENT_ID` 与 `--switch EVENT_ID`
 - 从 Run 中间分叉后以新 Run／Turn 继续；普通 `--resume` 仍拒绝失败、取消和未完成活动路径，分支不回滚文件或 Git、不重放工具
-- `SessionSink` 分离持久消息与八类运行事件，完整保留 Usage、ToolCall、ToolResult 和空响应内部反馈
+- `SessionSink` 分离持久消息与九类运行事件，完整保留 Usage、ToolCall、ToolResult、PermissionChecked 和空响应内部反馈
 - UTF-8 单行 JSON 只追加写入，`flush()`／`fsync()` 成功后才推进内存树与原始记录；同一会话以相邻锁文件拒绝第二个 Writer
 - Windows／macOS／Linux 用户数据目录及 `CODING_AGENT_DATA_DIR` 覆盖；默认新会话，`--resume` 只恢复当前工作区最近正常完成的会话
 - 类型化内存运行事件、独立 Run／Turn ID、严格递增序号和 Step 关联
@@ -21,14 +21,19 @@
 - 基于 `httpx.AsyncClient` 的 OpenAI-compatible 模型适配器、统一消息、错误分类和可取消的有限重试
 - 原生 Tool Calling、供应商无关的 ToolCall 和 tool 结果消息
 - 异步 ToolRegistry，兼容同步与异步 handler，保留 JSON Schema 执行前校验、参数错误反馈和顺序多调用
+- 七个内置工具始终注册并显式声明 READ／WRITE／SHELL；所有有效调用在 JSON Schema 后、handler 前经过同一 Approval Service
+- 统一权限规则按 `deny > ask > allow` 决策，与规则顺序无关；`PermissionChecked` 同时进入运行事件和会话树，不进入模型消息
+- 默认 `supervised`：读取默认允许，写入和 Shell 默认逐次审批；无交互审批界面时失败关闭，不默认批准
+- `read-only` 硬拒绝写入和 Shell；`autonomous` 要求本次 `--trust-workspace`，Shell 仅接受完整 command 字符串的精确 allow
+- 受信任项目才可读取有界、严格校验的 `.coding-agent/permissions.toml`；信任仅覆盖本次 resolved cwd，不持久化或跨进程传播
+- 旧 `--allow-write` 与 `--allow-shell` 保留为独立的显式 allow 规则，不再控制工具是否注册
 - Workspace 相对路径边界、真实路径与符号链接逃逸检查
 - `list_files`、`read_file`、`search_text` 三个结构化只读工具
-- `write_file`、`edit_file` 两个显式授权的结构化写工具
+- `write_file`、`edit_file` 两个受统一权限控制的结构化写工具
 - 已有文件修改前的完整读取授权、原始字节 SHA-256 变化检测和成功后重读要求
 - 重叠感知的唯一精确匹配、BOM／CRLF 保留、256 KiB 文件预算和同目录原子替换
 - `.git`、`.env` 及变体、常见私钥文件的写入保护，`.env.example` 为明确例外
 - 严格 UTF-8、确定性遍历、文件大小、扫描数量和输出截断预算
-- 默认只读 CLI；`--allow-write` 与 `--allow-shell` 分别控制写工具和 Shell，互不隐含
 - 前序章节使用过的最小 Bash 动作协议与解析器（当前主循环不再使用）
 - 原生异步 ShellExecutor、环境白名单、输出截断，以及超时／主动取消共用的受管进程树清理
 - POSIX 进程组 SIGTERM／SIGKILL 与 Windows `taskkill /T /F` 两条清理路径；普通进程树清理不等于安全沙箱
@@ -41,6 +46,8 @@
 - 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试，包括真实父子进程清理
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
+
+第 14 章工作区验证记录（尚未提交或发布）：默认全量为 **358 项通过、7 项跳过**；离线筛选为 **358 项通过、5 项跳过、2 项取消选择**，共收集 365 项。5 项 Workspace 跳过均因 Windows 当前用户缺少创建符号链接的权限（`WinError 1314`），默认全量另外跳过 2 项真实模型测试。权限事件／会话／Agent 目标回归 86 项通过，项目配置与事件编解码 43 项通过，CLI／Registry／Agent 目标回归 100 项通过，七类综合权限场景 7 项通过；拒绝写入的故障注入已确认能令测试失败，随后恢复并通过。`ruff format .`、`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含三种权限模式、本次信任、旧 allow 参数和三个互斥会话参数。书籍构建报告 `No issues found`，第 14 章 HTML 已生成，源目录与 `site/` 中两张 SVG 均通过 XML 解析。本机 console 入口仍因既有 `.pth` GBK 解码错误退出，未验证；真实模型、真实终端人工输入、CI 和 Pages 均未验证。
 
 第 13 章验证记录：默认全量为 **290 项通过、7 项跳过**；离线筛选为 **290 项通过、5 项跳过、2 项取消选择**。5 项 Workspace 跳过均因 Windows 符号链接权限，默认全量另外跳过 2 项真实模型测试。会话树目标测试 21 项通过，会话树与存储目标测试 40 项通过，编解码与既有 Agent 回归 56 项通过，Agent／CLI 完整目标测试 71 项通过；两进程普通恢复与三进程创建／分叉／切换场景共 2 项通过，验证原始字节前缀、活动消息隔离、单 JSONL 和无遗留锁。`ruff check .`、`ruff format --check .` 和模块入口 `python -m coding_agent --help` 均通过，帮助包含互斥的 `--resume`、`--fork`、`--switch`；书籍构建报告无问题，第 13 章 HTML 和两张 SVG 均存在且 SVG 通过 XML 解析。实现提交 `48e5193` 的 CI 运行 `47407801666` 已在 Ubuntu 和 Windows 全部通过，包括 console 与 module 入口；Publish book 运行 `47407801554` 的构建与 Pages 部署均成功，线上正文和两张 SVG 已核对。本机 console 入口仍受既有 `.pth` GBK 解码问题阻断，未验证；真实模型未验证。
 
@@ -79,8 +86,9 @@
 11. [事件协议：分离运行事实与模型消息](book/foundations/11-event-protocol.md)
 12. [JSONL 会话与断点恢复](book/core/12-jsonl-session-resume.md)
 13. [会话树、分叉与分支切换](book/core/13-session-tree-branching.md)
+14. [统一权限、审批与工作区信任](book/core/14-permissions-and-trust.md)
 
-第 13 章已实现并发布同一 JSONL 会话树、活动路径恢复与 fork／switch；M3 的统一权限、隔离执行与崩溃恢复仍未实现。
+第 14 章已在工作区完成统一权限、逐次审批、持久审计和本次工作区信任，但尚未发布；第 15 章隔离执行与第 16 章崩溃恢复仍未实现，M3 未验收。
 
 ## 本地阅读
 
@@ -101,29 +109,51 @@ uv run zensical build --clean
 
 ## 运行最小 CLI
 
-配置 `OPENAI_API_KEY`、`OPENAI_MODEL` 和可选的 `OPENAI_BASE_URL` 后，默认只有三个只读文件工具：
+配置 `OPENAI_API_KEY`、`OPENAI_MODEL` 和可选的 `OPENAI_BASE_URL` 后即可运行。七个内置工具始终对模型可见，但是否执行由统一权限决定；默认 `supervised` 允许读取，写入和 Shell 逐次询问：
 
 ```bash
 uv run coding-agent --prompt "阅读 src 并说明 Agent 的结构"
 ```
 
-只允许模型创建或精确修改文本文件，不注册 Shell：
+明确限制为只读：
+
+```bash
+uv run coding-agent --prompt "只读审查仓库" --permission-mode read-only
+```
+
+旧参数保留为本次显式 allow 规则，不再控制工具注册。`--allow-write` 只自动允许 `write_file` 和 `edit_file`，Shell 仍需审批；`--allow-shell` 只自动允许 Shell，写入仍需审批：
 
 ```bash
 uv run coding-agent --prompt "把配置中的超时改为 30 秒" --allow-write
-```
-
-只允许模型运行测试或其他本机命令，不注册写工具：
-
-```bash
 uv run coding-agent --prompt "读取代码并运行相关测试" --allow-shell
-```
-
-写工具和 Shell 需要分别显式授权：
-
-```bash
 uv run coding-agent --prompt "修改代码并运行相关测试" --allow-write --allow-shell
 ```
+
+`read-only` 与任一旧 allow 参数同用会返回配置错误 2。`autonomous` 必须显式信任本次 resolved cwd；它默认允许读写，但 Shell 仍默认拒绝：
+
+```bash
+uv run coding-agent --prompt "按项目规则处理任务" --permission-mode autonomous --trust-workspace
+```
+
+autonomous 只接受 `.coding-agent/permissions.toml` 中完整 command 字符串精确相等的 Shell allow；`--allow-shell` 或工具级通配 allow 不能隐式放开 Shell，危险标记仍继续拒绝。项目规则示例：
+
+```toml
+[[rules]]
+tool = "shell"
+effect = "allow"
+command = "python -m pytest -q"
+
+[[rules]]
+tool = "write_file"
+effect = "ask"
+
+[[rules]]
+tool = "shell"
+effect = "deny"
+command = "git reset --hard"
+```
+
+未传 `--trust-workspace` 时不会解析或读取该项目文件；信任不持久化，也不跨进程、恢复、fork 或 switch 传播。所有匹配规则按 `deny > ask > allow` 决策，与书写顺序无关。只有 stdin 和 stderr 都是 TTY 时才安装终端审批；非交互 ask 返回 `approval_unavailable`，不会默认批准。审批提示只写 stderr，成功 stdout 仍只有最终回答。
 
 每次调用默认创建新会话。`--resume`、`--fork` 与 `--switch` 互斥：
 
@@ -146,7 +176,7 @@ uv run python -m coding_agent --help
 
 EVENT_ID 目前来自会话 JSONL 记录，本章没有交互式节点浏览器。三个恢复参数都只加载活动路径消息并创建新 Run／Turn，不会自动续跑失败、取消或中断的工具；fork／switch 不回滚工作区文件或 Git，也不重放旧工具。普通 `--resume` 仍要求活动路径最后正常完成。会话默认位于平台用户数据目录，可用 `CODING_AGENT_DATA_DIR` 覆盖；其中可能包含提示词、代码、工具参数、命令输出和绝对路径，且未脱敏，不要直接公开或提交真实会话文件。
 
-`--allow-write` 与 `--allow-shell` 互不隐含，二者都不是沙箱或完整审批机制。请只在临时目录或可信仓库中使用。
+`--allow-write` 与 `--allow-shell` 继续互不隐含；它们和统一权限都不是沙箱。请只在临时目录或可信仓库中使用。
 
 ## 运行测试
 
@@ -175,7 +205,7 @@ zensical.toml         书籍站点配置
 
 ## 安全边界
 
-所有文件工具只接受 Workspace 相对路径，并检查解析后的真实路径；这不是操作系统级沙箱。写工具额外要求已有文件的完整当前读取，用摘要拒绝读后变化，并保护 `.git`、常见 env 和私钥路径；这些清单不限制其他进程。ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。`--allow-write` 和 `--allow-shell` 都只是一次显式风险确认，不是统一权限系统；超时、步数和输出预算也不是权限控制。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
+所有有效工具调用都经过统一权限入口，拒绝、无界面和审批取消均不会执行 handler；PermissionChecked 提供审计事实，但不等于隔离。所有文件工具只接受 Workspace 相对路径，并检查解析后的真实路径；这不是操作系统级沙箱。写工具额外要求已有文件的完整当前读取，用摘要拒绝读后变化，并保护 `.git`、常见 env 和私钥路径；这些清单不限制其他进程。ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。`--allow-write` 和 `--allow-shell` 是本次 allow 规则；工作区信任只控制本次项目规则加载，不持久化，autonomous 也不提供无人值守保证。危险标记、超时、步数和输出预算都不能替代权限或沙箱。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
 
 ## 许可证
 

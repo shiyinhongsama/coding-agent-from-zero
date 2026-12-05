@@ -1,6 +1,7 @@
 import json
 from dataclasses import asdict
 
+from coding_agent.permissions import ToolAccess
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import (
     DirectoryListing,
@@ -17,12 +18,7 @@ FileToolResult = (
 )
 
 
-def register_file_tools(
-    registry: ToolRegistry,
-    workspace: Workspace,
-    *,
-    allow_write: bool = False,
-) -> None:
+def register_file_tools(registry: ToolRegistry, workspace: Workspace) -> None:
     def success_result(result_type: str, result: FileToolResult) -> ToolResult:
         content = {"type": result_type, **asdict(result)}
         return ToolResult(content=json.dumps(content, ensure_ascii=False))
@@ -110,6 +106,7 @@ def register_file_tools(
                 },
                 "additionalProperties": False,
             },
+            access=ToolAccess.READ,
         ),
         list_files,
     )
@@ -139,6 +136,7 @@ def register_file_tools(
                 "required": ["path"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.READ,
         ),
         read_file,
     )
@@ -172,12 +170,10 @@ def register_file_tools(
                 "required": ["query"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.READ,
         ),
         search_text,
     )
-    if not allow_write:
-        return
-
     registry.register(
         ToolDefinition(
             name="write_file",
@@ -206,6 +202,7 @@ def register_file_tools(
                 "required": ["path", "content"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.WRITE,
         ),
         write_file,
     )
@@ -237,6 +234,7 @@ def register_file_tools(
                 "required": ["path", "old_text", "new_text"],
                 "additionalProperties": False,
             },
+            access=ToolAccess.WRITE,
         ),
         edit_file,
     )

@@ -7,6 +7,7 @@ import pytest
 
 from coding_agent.messages import Message, ModelRequest
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.permissions import ToolAccess
 from coding_agent.tools import ToolDefinition
 
 pytestmark = [
@@ -65,6 +66,7 @@ def test_live_model_returns_normalized_tool_call_without_execution() -> None:
             "required": ["command"],
             "additionalProperties": False,
         },
+        access=ToolAccess.SHELL,
     )
     response = asyncio.run(
         _complete(

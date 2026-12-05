@@ -12,6 +12,7 @@ from coding_agent.errors import (
 )
 from coding_agent.messages import Message, ModelRequest, ModelResponse, ToolCall
 from coding_agent.model import OpenAICompatibleModel
+from coding_agent.permissions import ToolAccess
 from coding_agent.tools import ToolDefinition
 
 
@@ -269,6 +270,7 @@ def test_complete_encodes_tool_definitions_and_message_links() -> None:
                 name="shell",
                 description="Run a command",
                 parameters={"type": "object"},
+                access=ToolAccess.SHELL,
             ),
         ),
     )
