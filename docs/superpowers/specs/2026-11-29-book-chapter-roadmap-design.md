@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–16 章已发布，第 16 章 Windows CI 回归修复待提交；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
+- 状态：第 1–16 章已发布，Windows CI 回归修复 `c7db88c` 已完成双平台 CI 与 Pages 验证；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -113,7 +113,7 @@
 
 **当前进度（2026-12-05，第 15 章已发布）**：第 15 章已复用第 2 章起已有的 Executor Protocol，让 `build_tools()` 与 CLI 真正消费抽象，新增 `DockerExecutor`、`--executor local|docker` 和 `--docker-image`。两个后端共享 CommandResult 构造、输出截断和环境白名单；Docker 每次命令使用唯一命名容器，固定无网络、只读根、能力收缩、资源限制、显式 `--pull never` 和可写 Workspace 挂载。正常退出由 `--rm` 清理，超时与取消按容器名执行 `docker rm --force`，清理失败不伪装成功。非交互 autonomous＋local 在创建会话前失败关闭；权限、事件、会话树、CommandJournal 和 finish 证据路径不变。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。Docker 单元测试 7 项通过，与本地执行器回归合计 15 项通过；CLI／权限回归 51 项通过，跨后端综合场景 1 项通过；默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择。全仓 Ruff、模块入口、失败关闭、书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本机 `docker version` 返回 command not found，本机真实 Docker 未验证。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过，Ubuntu 的真实 Docker 步骤成功；Publish book 运行 `47498222560` 构建与部署成功，线上正文、路线页和两张 SVG 已核对。第 16 章崩溃恢复与副作用不重放尚未实现，M3 未验收。
 
-**当前进度（2026-12-06，第 16 章已发布，CI 修复待提交）**：第 16 章已实现跨平台 OS 会话锁、严格 JSONL 行级诊断、活动 Run 恢复分析、`ToolCallInterrupted`、`RunInterrupted`、幂等 `recover_latest()` 与显式 `--recover`，并随提交 `1117071` 发布。恢复只追加必要标记和 tool 诊断，以新 Run／Turn 处理新提示，不自动重放旧工具、不回滚 Workspace 或 Git，也不自动修复损坏记录。设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`。Publish book 运行 `47625768256` 成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 Shell 超时用例的第二次进程等待中失败；已用回归测试锁定并移除重复等待，完成等待统一由既有 `communicate()` 任务拥有。修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，执行器 9 项、Ruff 和格式检查通过。该修复尚未提交或推送，新的 CI 未验证；真实 dogfooding 未验证，M3 未验收。第 17 章尚未实现。
+**当前进度（2026-12-06，第 16 章已发布，CI 修复已验证）**：第 16 章已实现跨平台 OS 会话锁、严格 JSONL 行级诊断、活动 Run 恢复分析、`ToolCallInterrupted`、`RunInterrupted`、幂等 `recover_latest()` 与显式 `--recover`，并随提交 `1117071` 发布。恢复只追加必要标记和 tool 诊断，以新 Run／Turn 处理新提示，不自动重放旧工具、不回滚 Workspace 或 Git，也不自动修复损坏记录。设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`。Publish book 运行 `47625768256` 成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 Shell 超时用例的第二次进程等待中失败；已用回归测试锁定并移除重复等待，完成等待统一由既有 `communicate()` 任务拥有。修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，执行器 9 项、Ruff 和格式检查通过。修复提交 `c7db88c` 已推送；CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Ubuntu 真实 Docker 步骤成功；Publish book 运行 `47629890700` 的构建与 Pages 部署成功，线上第 10 章、第 16 章和路线页已核对。真实 dogfooding 未验证，M3 未验收。第 17 章尚未实现。
 
 **M3 综合成果**：Agent 具备可恢复会话、统一权限、取消和隔离执行能力，可以开始处理低风险真实任务。
 

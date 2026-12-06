@@ -791,4 +791,4 @@ Expected: 无空白错误；变更仅限本计划文件及设计文档。是否�
 - 真实 dogfooding 未验证：受控环境中的 `OPENAI_API_KEY`、`OPENAI_MODEL` 与 `OPENAI_BASE_URL` 均未设置，因此没有运行真实模型，也没有以 Fake Model 代替。M3 保持未验收。
 - 正文、README、AGENTS、路线页、路线设计规格和本章设计规格均已回填真实结果。第 17 章未实现。
 - 原始实现提交 `1117071` 已推送；CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 `test_command_timeout_is_structured` 的第二次进程等待中失败，其余 416 项通过、4 项取消选择。Publish book 运行 `47625768256` 成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
-- 发布后已定位并修复 Windows 重复等待：新增回归测试在旧实现上因第二次 `process.wait()` 失败，删除该等待后通过；进程完成由既有 `communicate()` 任务统一拥有。Python 3.12.10 下执行器 9 项通过；修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，Ruff 与 75 个文件格式检查通过。该修复尚未提交或推送，新的 CI 未验证；真实 dogfooding 仍未验证，M3 保持未验收。
+- 发布后已定位并修复 Windows 重复等待：新增回归测试在旧实现上因第二次 `process.wait()` 失败，删除该等待后通过；进程完成由既有 `communicate()` 任务统一拥有。Python 3.12.10 下执行器 9 项通过；修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，Ruff 与 75 个文件格式检查通过。修复提交 `c7db88c` 已推送；CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Ubuntu 真实 Docker 步骤成功；Publish book 运行 `47629890700` 的构建与 Pages 部署成功，线上第 10 章、第 16 章和路线页已核对。真实 dogfooding 仍未验证，M3 保持未验收。

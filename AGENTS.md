@@ -10,7 +10,7 @@
 - 使用 Python 3.12+ 和 uv；核心循环、工具调度、上下文及会话机制自行实现，不引入现成 Agent 框架替代核心设计。
 - 工作名暂用 `coding-agent`，导入包暂用 `coding_agent`，正式品牌名另行确定。
 
-## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–16 章已发布，第 16 章 Windows CI 回归修复待提交）
+## 当前阶段：M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–16 章已发布，Windows CI 回归修复已验证）
 
 M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI、默认离线测试、真实模型测试隔离、Ubuntu／Windows CI 和第 1–5 章书籍内容。第 6 章已将主循环迁移到原生 Tool Calling，新增供应商无关的 ToolCall、tool 结果消息、ToolRegistry、JSON Schema 执行前校验和顺序多调用；主 Agent 不再使用文本 `parse_action()`，`protocol.py` 仅为前序章节保留。
 
@@ -42,7 +42,7 @@ M1 已实现模型 API、统一消息、最小 Shell Agent、运行限制、CLI�
 
 第 6 章历史记录继续保留：2026-12-01 使用 DeepSeek `deepseek-flash` 显式运行并通过当时 2 项 live 测试及一次只读命令 CLI 闭环；提交 `bf1ab95` 的 CI 运行 `46667307819` 和 Publish book 运行 `46667307707` 均已成功。这些历史结果不代表第 9 章已经完成同类验证。
 
-第 14 章和第 15 章均已发布。第 15 章“Executor 抽象与 Docker 隔离”的实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。第 16 章“崩溃恢复与副作用不重放”已实现并随提交 `1117071` 发布，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`，设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`。新增 OS 会话锁、严格 JSONL 行级诊断、活动 Run 分析、两类中断事件与显式 `--recover`；恢复只追加诊断，不自动重放、不回滚 Workspace、不修复损坏记录。原始实现默认全量 412 项通过、9 项跳过，离线全量 412 项通过、5 项跳过、4 项取消选择；Ruff、模块入口、真实跨进程崩溃、本地书籍构建与四份 SVG 解析通过。Publish book 运行 `47625768256` 成功，线上正文、路线页与两张 SVG 已核对，线上 SVG 均通过 XML 解析。CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 Shell 超时用例的第二次进程等待中失败；已新增回归测试并移除重复 `process.wait()`，完成等待统一由既有 `communicate()` 任务拥有。修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，执行器 9 项、Ruff 和格式检查通过；该修复尚未提交或推送，新的 CI 未验证。真实 dogfooding 因受控环境未配置凭据而未验证，M3 保持未验收。第 13 章的会话树只改变模型历史，第 14 章的统一权限不等于工作区回滚或工具副作用撤销，第 15 章的 Docker 隔离也不等于自动崩溃恢复或绝对安全边界。不要提前实现或搭建后续章节的空目录与骨架，包括流式终端、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
+第 14 章和第 15 章均已发布。第 15 章“Executor 抽象与 Docker 隔离”的实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。第 16 章“崩溃恢复与副作用不重放”已实现并随提交 `1117071` 发布，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`，设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`。新增 OS 会话锁、严格 JSONL 行级诊断、活动 Run 分析、两类中断事件与显式 `--recover`；恢复只追加诊断，不自动重放、不回滚 Workspace、不修复损坏记录。原始实现默认全量 412 项通过、9 项跳过，离线全量 412 项通过、5 项跳过、4 项取消选择；Ruff、模块入口、真实跨进程崩溃、本地书籍构建与四份 SVG 解析通过。Publish book 运行 `47625768256` 成功，线上正文、路线页与两张 SVG 已核对，线上 SVG 均通过 XML 解析。CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 Shell 超时用例的第二次进程等待中失败；已新增回归测试并移除重复 `process.wait()`，完成等待统一由既有 `communicate()` 任务拥有。修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，执行器 9 项、Ruff 和格式检查通过；修复提交 `c7db88c` 已推送；CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Ubuntu 真实 Docker 步骤成功；Publish book 运行 `47629890700` 的构建与 Pages 部署成功，线上第 10 章、第 16 章和路线页已核对。真实 dogfooding 因受控环境未配置凭据而未验证，M3 保持未验收。第 13 章的会话树只改变模型历史，第 14 章的统一权限不等于工作区回滚或工具副作用撤销，第 15 章的 Docker 隔离也不等于自动崩溃恢复或绝对安全边界。不要提前实现或搭建后续章节的空目录与骨架，包括流式终端、扩展系统、MCP、子 Agent、ACP、SSH 或完整目标架构；不要用一次大型实现代替渐进交付。
 
 ## 核心原则
 
