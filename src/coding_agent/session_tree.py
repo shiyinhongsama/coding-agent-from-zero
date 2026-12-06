@@ -17,10 +17,12 @@ _CONTENT_KINDS = {
     "model_response_received",
     "tool_call_started",
     "tool_result_received",
+    "tool_call_interrupted",
     "permission_checked",
     "run_completed",
     "run_failed",
     "run_cancelled",
+    "run_interrupted",
 }
 _SELECTION_PAYLOAD_FIELDS = {"target_event_id", "reason"}
 

@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="title desc">
+  <title id="title">工具副作用与结果持久化之间的崩溃窗口</title>
+  <desc id="desc">Agent 先写入 ToolCallStarted，再进入 handler。副作用可能发生在 tool message 和 ToolResultReceived 之前；此间崩溃时副作用状态未知，恢复不能自动重放。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 19px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .danger { font: 700 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #be123c; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="760" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">真正危险的不是“没跑完”，而是“不知道跑到了哪里”</text>
+  <text x="60" y="92" class="subtitle">会话事实与外部副作用并不同步；恢复必须保留这个不确定性</text>
+
+  <rect x="45" y="165" rx="14" width="210" height="112" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="150" y="202" text-anchor="middle" class="box-title">ToolCallStarted</text>
+  <text x="150" y="232" text-anchor="middle" class="box-text">先持久化开始事实</text>
+  <text x="150" y="257" text-anchor="middle" class="small">dispatch 之前</text>
+
+  <rect x="300" y="165" rx="14" width="190" height="112" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="395" y="202" text-anchor="middle" class="box-title">handler</text>
+  <text x="395" y="232" text-anchor="middle" class="box-text">权限通过后进入</text>
+  <text x="395" y="257" text-anchor="middle" class="small">可能只执行一部分</text>
+
+  <rect x="535" y="165" rx="14" width="205" height="112" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="637" y="202" text-anchor="middle" class="box-title">外部副作用</text>
+  <text x="637" y="232" text-anchor="middle" class="box-text">写文件 · Git · 网络</text>
+  <text x="637" y="257" text-anchor="middle" class="small">可能已经发生</text>
+
+  <rect x="855" y="165" rx="14" width="205" height="112" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="957" y="202" text-anchor="middle" class="box-title">tool message</text>
+  <text x="957" y="232" text-anchor="middle" class="box-text">handler 返回后追加</text>
+  <text x="957" y="257" text-anchor="middle" class="small">进入模型消息投影</text>
+
+  <rect x="1105" y="165" rx="14" width="250" height="112" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="1230" y="202" text-anchor="middle" class="box-title">ToolResultReceived</text>
+  <text x="1230" y="232" text-anchor="middle" class="box-text">最后保存结果事件</text>
+  <text x="1230" y="257" text-anchor="middle" class="small">完整结果事实</text>
+
+  <path d="M255 221 H300" class="arrow"/>
+  <path d="M490 221 H535" class="arrow"/>
+  <path d="M740 221 H855" class="arrow dash"/>
+  <path d="M1060 221 H1105" class="arrow"/>
+
+  <rect x="510" y="315" width="340" height="82" fill="#fff1f2" stroke="#e11d48" stroke-width="2" class="dash"/>
+  <text x="680" y="347" text-anchor="middle" class="danger">进程在副作用后、tool message 前退出</text>
+  <text x="680" y="377" text-anchor="middle" class="small">marker 已落盘，结果事实缺失</text>
+  <path d="M790 277 V315" stroke="#e11d48" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+
+  <rect x="55" y="455" rx="14" width="385" height="145" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+  <text x="247" y="493" text-anchor="middle" class="box-title">没有 started</text>
+  <text x="247" y="526" text-anchor="middle" class="box-text">可以确认未进入 handler</text>
+  <text x="247" y="558" text-anchor="middle" class="small">分类：not_started</text>
+  <text x="247" y="583" text-anchor="middle" class="small">只补诊断，不写中断标记</text>
+
+  <rect x="505" y="455" rx="14" width="385" height="145" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="697" y="493" text-anchor="middle" class="box-title">只有 started，没有结果</text>
+  <text x="697" y="526" text-anchor="middle" class="box-text">副作用可能未发生、部分或全部发生</text>
+  <text x="697" y="558" text-anchor="middle" class="small">分类：interrupted</text>
+  <text x="697" y="583" text-anchor="middle" class="small">标记未知，不自动重放</text>
+
+  <rect x="955" y="455" rx="14" width="390" height="145" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1150" y="493" text-anchor="middle" class="box-title">已有真实 tool message</text>
+  <text x="1150" y="526" text-anchor="middle" class="box-text">即使缺结果事件，也保留已有结果</text>
+  <text x="1150" y="558" text-anchor="middle" class="small">分类：result_event_missing</text>
+  <text x="1150" y="583" text-anchor="middle" class="small">不伪造副作用未知</text>
+
+  <rect x="55" y="655" rx="12" width="1290" height="62" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <text x="700" y="694" text-anchor="middle" class="box-title">恢复只追加可确认事实与诊断；不会重新 dispatch，也不会回滚已经发生的副作用。</text>
+</svg>

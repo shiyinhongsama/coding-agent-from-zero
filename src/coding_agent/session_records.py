@@ -10,8 +10,10 @@ from coding_agent.events import (
     RunCancelled,
     RunCompleted,
     RunFailed,
+    RunInterrupted,
     RunStarted,
     StepStarted,
+    ToolCallInterrupted,
     ToolCallStarted,
     ToolResultReceived,
 )
@@ -209,6 +211,9 @@ def event_to_payload(event: AgentEvent) -> tuple[str, dict[str, Any]]:
             call_id=event.call_id,
             result=_encode_result(event.result),
         )
+    elif isinstance(event, ToolCallInterrupted):
+        kind = "tool_call_interrupted"
+        payload.update(step=event.step, call_id=event.call_id, reason=event.reason)
     elif isinstance(event, PermissionChecked):
         kind = "permission_checked"
         payload.update(
@@ -226,6 +231,9 @@ def event_to_payload(event: AgentEvent) -> tuple[str, dict[str, Any]]:
     elif isinstance(event, RunCancelled):
         kind = "run_cancelled"
         payload["step"] = event.step
+    elif isinstance(event, RunInterrupted):
+        kind = "run_interrupted"
+        payload.update(step=event.step, reason=event.reason)
     else:
         raise TypeError(f"不支持的运行事件: {type(event).__name__}")
     return kind, payload
@@ -238,10 +246,12 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
         "model_response_received",
         "tool_call_started",
         "tool_result_received",
+        "tool_call_interrupted",
         "permission_checked",
         "run_completed",
         "run_failed",
         "run_cancelled",
+        "run_interrupted",
     }
     if record.kind not in known:
         raise SessionFormatError(f"未知会话事件类型: {record.kind}")
@@ -280,6 +290,13 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
                 call_id=payload["call_id"],
                 result=_decode_result(payload["result"]),
             )
+        if record.kind == "tool_call_interrupted":
+            return ToolCallInterrupted(
+                **common,
+                step=payload["step"],
+                call_id=payload["call_id"],
+                reason=payload["reason"],
+            )
         if record.kind == "permission_checked":
             return PermissionChecked(
                 **common,
@@ -297,6 +314,10 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
                 **common,
                 error_type=payload["error_type"],
                 message=payload["message"],
+            )
+        if record.kind == "run_interrupted":
+            return RunInterrupted(
+                **common, step=payload["step"], reason=payload["reason"]
             )
         return RunCancelled(**common, step=payload["step"])
     except (KeyError, TypeError, ValueError) as exc:

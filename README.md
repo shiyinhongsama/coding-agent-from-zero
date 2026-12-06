@@ -6,15 +6,16 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–15 章已发布）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–15 章已发布，第 16 章本地实现完成但未发布）**。当前包括：
 
 - 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
 - 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
 - `branch_selected` 只追加 fork／switch 导航事实，不成为内容节点或模型消息；支持 `--fork EVENT_ID` 与 `--switch EVENT_ID`
 - 从 Run 中间分叉后以新 Run／Turn 继续；普通 `--resume` 仍拒绝失败、取消和未完成活动路径，分支不回滚文件或 Git、不重放工具
-- `SessionSink` 分离持久消息与九类运行事件，完整保留 Usage、ToolCall、ToolResult、PermissionChecked 和空响应内部反馈
-- UTF-8 单行 JSON 只追加写入，`flush()`／`fsync()` 成功后才推进内存树与原始记录；同一会话以相邻锁文件拒绝第二个 Writer
+- `SessionSink` 分离持久消息与十一类运行事件，完整保留 Usage、ToolCall、ToolResult、PermissionChecked、中断事实和空响应内部反馈
+- UTF-8 单行 JSON 只追加写入，`flush()`／`fsync()` 成功后才推进内存树与原始记录；Windows／POSIX OS 锁拒绝第二个 Writer，崩溃后由操作系统释放
 - Windows／macOS／Linux 用户数据目录及 `CODING_AGENT_DATA_DIR` 覆盖；默认新会话，`--resume` 只恢复当前工作区最近正常完成的会话
+- 显式 `--recover` 只分析活动 Run，追加中断标记与 tool 诊断后以新 Run／Turn 继续；旧工具不重放，Workspace 不回滚，损坏 JSONL 不自动修复
 - 类型化内存运行事件、独立 Run／Turn ID、严格递增序号和 Step 关联
 - 同步多消费者 EventDispatcher，支持幂等退订、快照广播和失败／取消互斥终态
 - 无框架、可连接真实 OpenAI-compatible 服务的最小开篇示例
@@ -51,6 +52,8 @@
 - 基于 Fake Model、MockTransport 和 Stub Executor 的离线确定性测试，包括真实父子进程清理
 - 默认跳过的真实模型 `live` 测试
 - Ubuntu／Windows CI，包含两个 CLI 入口、静态检查、离线测试和书籍构建
+
+第 16 章本地验证记录：默认全量收集 421 项，**412 项通过、9 项跳过**；离线筛选为 **412 项通过、5 项跳过、4 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、2 项真实模型和 2 项真实 Docker；离线取消选择为 2 项 live 与 2 项 docker。真实 `os._exit(17)` 跨进程场景通过，确认副作用 marker 不重放、恢复诊断进入新请求、新 Run ID 不同和普通恢复字节不变。`ruff check .`、`ruff format --check .` 与模块入口帮助均通过；本地书籍构建报告 `No issues found`，本章 HTML 和源目录／`site/` 中两张 SVG 共四份文件通过解析。通常的 pytest 与 zensical 入口仍受既有 `.pth` GBK 解码问题阻断，替代入口通过。改动尚未提交或推送，本章 CI、Pages 和线上内容未验证；受控环境未配置真实模型凭据，真实 dogfooding 未验证，M3 未验收。
 
 第 15 章验证与发布记录：默认全量收集 379 项，**370 项通过、9 项跳过**；离线筛选为 **370 项通过、5 项跳过、4 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、2 项真实模型和 2 项真实 Docker；离线取消选择为 2 项 live 与 2 项 docker。DockerExecutor 单元测试 7 项通过，与 ShellExecutor 回归合计 15 项通过；CLI／权限综合回归 51 项通过，跨后端综合场景 1 项通过。`ruff format .` 格式化 1 个文件后，`ruff check .`、`ruff format --check .` 均通过；模块入口帮助包含两个后端参数。非交互 autonomous＋local 最小配置退出 2，未创建会话目录，未调用模型或 Docker。书籍构建报告 `No issues found`，本章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。本机 console 入口仍受既有 `.pth` GBK 解码错误阻断；`docker version` 返回 command not found，本机真实 Docker 未验证。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 的镜像拉取与真实 Docker 集成测试步骤成功。Publish book 运行 `47498222560` 的构建与 Pages 部署均成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
 
@@ -95,8 +98,9 @@
 13. [会话树、分叉与分支切换](book/core/13-session-tree-branching.md)
 14. [统一权限、审批与工作区信任](book/core/14-permissions-and-trust.md)
 15. [Executor 抽象与 Docker 隔离](book/core/15-executor-docker-isolation.md)
+16. [崩溃恢复与副作用不重放](book/core/16-crash-recovery.md)
 
-第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章崩溃恢复与副作用不重放仍未实现，M3 未验收。
+第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章已完成崩溃恢复实现、正文和本地验证，但尚未提交或发布；真实 dogfooding 未验证，M3 未验收。
 
 ## 本地阅读
 
@@ -173,7 +177,7 @@ command = "git reset --hard"
 
 未传 `--trust-workspace` 时不会解析或读取该项目文件；信任不持久化，也不跨进程、恢复、fork 或 switch 传播。所有匹配规则按 `deny > ask > allow` 决策，与书写顺序无关。只有 stdin 和 stderr 都是 TTY 时才安装终端审批；非交互 ask 返回 `approval_unavailable`，不会默认批准。审批提示只写 stderr，成功 stdout 仍只有最终回答。
 
-每次调用默认创建新会话。`--resume`、`--fork` 与 `--switch` 互斥：
+每次调用默认创建新会话。`--resume`、`--fork`、`--switch` 与 `--recover` 互斥：
 
 ```bash
 # 恢复当前工作区最近修改且正常完成的活动路径。
@@ -184,6 +188,9 @@ uv run coding-agent --prompt "从历史节点尝试另一种方案" --fork EVENT
 
 # 切换到已有内容叶继续。
 uv run coding-agent --prompt "回到另一个分支继续" --switch EVENT_ID
+
+# 显式恢复异常会话：只追加诊断，不自动重放旧工具。
+uv run coding-agent --prompt "恢复异常会话并继续" --recover
 ```
 
 也可以使用同一个入口函数：
@@ -192,7 +199,7 @@ uv run coding-agent --prompt "回到另一个分支继续" --switch EVENT_ID
 uv run python -m coding_agent --help
 ```
 
-EVENT_ID 目前来自会话 JSONL 记录，本章没有交互式节点浏览器。三个恢复参数都只加载活动路径消息并创建新 Run／Turn，不会自动续跑失败、取消或中断的工具；fork／switch 不回滚工作区文件或 Git，也不重放旧工具。普通 `--resume` 仍要求活动路径最后正常完成。会话默认位于平台用户数据目录，可用 `CODING_AGENT_DATA_DIR` 覆盖；其中可能包含提示词、代码、工具参数、命令输出和绝对路径，且未脱敏，不要直接公开或提交真实会话文件。
+EVENT_ID 目前来自会话 JSONL 记录，本章没有交互式节点浏览器。四个会话参数都只加载活动路径消息并创建新 Run／Turn，不会自动续跑失败、取消或中断的工具；`--recover` 会先为异常活动 Run 追加必要的中断标记和诊断，其他入口不写这些恢复记录。resume／recover／fork／switch 都不回滚工作区文件或 Git，也不重放旧工具；损坏 JSONL 会带路径和行号失败关闭，不被自动修复。普通 `--resume` 仍要求活动路径最后正常完成。会话默认位于平台用户数据目录，可用 `CODING_AGENT_DATA_DIR` 覆盖；其中可能包含提示词、代码、工具参数、命令输出和绝对路径，且未脱敏，不要直接公开或提交真实会话文件。
 
 `--allow-write` 与 `--allow-shell` 继续互不隐含；它们和统一权限都不是沙箱。请只在临时目录或可信仓库中使用。
 
@@ -234,7 +241,7 @@ zensical.toml         书籍站点配置
 
 所有有效工具调用都经过统一权限入口，拒绝、无界面和审批取消均不会执行 handler；PermissionChecked 提供审计事实，但不等于隔离。所有文件工具只接受 Workspace 相对路径，并检查解析后的真实路径；这不是操作系统级沙箱。写工具额外要求已有文件的完整当前读取，用摘要拒绝读后变化，并保护 `.git`、常见 env 和私钥路径；这些清单不限制其他进程。
 
-ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。DockerExecutor 将命令放入临时 Linux 容器，无网络、只读根并限制能力与资源，但 resolved Workspace 仍以可写方式挂载，容器内命令可修改该目录和 `.git`。Docker daemon、宿主机内核、镜像供应链与挂载目录仍是信任边界；不要挂载 Docker socket。删除容器不会回滚已经发生的修改，第 16 章崩溃恢复与副作用不重放尚未实现。
+ShellExecutor 一旦获授权，会以当前操作系统用户权限执行命令，`cwd=workspace` 只设置子进程工作目录，且可以绕过文件工具的敏感路径清单。DockerExecutor 将命令放入临时 Linux 容器，无网络、只读根并限制能力与资源，但 resolved Workspace 仍以可写方式挂载，容器内命令可修改该目录和 `.git`。Docker daemon、宿主机内核、镜像供应链与挂载目录仍是信任边界；不要挂载 Docker socket。删除容器不会回滚已经发生的修改。第 16 章的 `--recover` 也只追加会话诊断，不自动重放旧工具、不回滚文件或 Git，也不自动修复损坏 JSONL。
 
 `--allow-write` 和 `--allow-shell` 是本次 allow 规则；工作区信任只控制本次项目规则加载，不持久化。非交互 autonomous 必须选择 Docker 或等价外部沙箱，但这只是失败关闭配置，不是无人值守安全证明。危险标记、超时、步数、输出预算和容器参数都不能替代权限审查与完整威胁建模。请只在临时目录或可信仓库中实验，不要向实验环境注入不必要的凭据。
 

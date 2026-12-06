@@ -20,6 +20,7 @@ from coding_agent.permissions import (
     PermissionRule,
 )
 from coding_agent.review import GitDiffResult
+from coding_agent.session_lock import SessionLock
 from coding_agent.sessions import user_data_dir
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
@@ -45,6 +46,13 @@ def set_model_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1/")
+
+
+def assert_session_locks_released() -> None:
+    for path in (user_data_dir() / "sessions").glob("*.jsonl.lock"):
+        lock = SessionLock(path)
+        lock.acquire()
+        lock.release()
 
 
 def cli_approvals(*, allow_shell: bool, allow_write: bool) -> ApprovalService:
@@ -297,7 +305,7 @@ def test_runtime_error_uses_stderr_and_nonzero_exit(
     assert captured.out == ""
     assert "最大步数" in captured.err
     assert "test-key" not in captured.err
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_nonpositive_budget_is_rejected_by_parser(
@@ -430,7 +438,7 @@ def test_ctrl_c_returns_130_after_agent_and_client_cleanup(
     assert client.closed is True
     assert captured.out == ""
     assert "已取消" in captured.err
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_cancelled_shell_is_not_recorded_as_finish_evidence(
@@ -526,7 +534,7 @@ def test_cli_resume_restores_recent_workspace_history(
     ]
     sessions_dir = user_data_dir() / "sessions"
     assert len(list(sessions_dir.glob("*.jsonl"))) == 1
-    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_cli_resume_without_session_returns_one(
@@ -571,7 +579,7 @@ def test_cli_resume_rejects_last_failed_run_without_calling_model(
     second = capsys.readouterr()
     assert "正常完成" in second.err
     assert len(created) == 1
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_cli_without_resume_creates_distinct_sessions(
@@ -588,7 +596,7 @@ def test_cli_without_resume_creates_distinct_sessions(
     capsys.readouterr()
     sessions_dir = user_data_dir() / "sessions"
     assert len(list(sessions_dir.glob("*.jsonl"))) == 2
-    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_configuration_error_does_not_create_empty_session(
@@ -670,7 +678,7 @@ def test_cli_fork_and_switch_restore_only_selected_branch(
     assert "旁支任务" not in [message.content for message in requests[2].messages]
     sessions_dir = user_data_dir() / "sessions"
     assert len(list(sessions_dir.glob("*.jsonl"))) == 1
-    assert list(sessions_dir.glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 @pytest.mark.parametrize(
@@ -726,7 +734,7 @@ def test_cli_unknown_fork_target_returns_one_without_calling_model(
     assert "test-key" not in captured.err
     assert len(requests) == 1
     assert path.read_bytes() == original
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_cli_switch_rejects_non_leaf_without_changing_session(
@@ -754,7 +762,7 @@ def test_cli_switch_rejects_non_leaf_without_changing_session(
     assert "叶" in captured.err
     assert len(requests) == 1
     assert path.read_bytes() == original
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_cli_explicit_fork_can_leave_failed_active_branch(
@@ -798,7 +806,7 @@ def test_cli_explicit_fork_can_leave_failed_active_branch(
         "失败任务",
         "恢复任务",
     ]
-    assert list((user_data_dir() / "sessions").glob("*.jsonl.lock")) == []
+    assert_session_locks_released()
 
 
 def test_all_builtin_tools_are_visible_under_read_only(tmp_path: Path) -> None:
@@ -1086,3 +1094,103 @@ def test_interactive_autonomous_keeps_local_executor_compatible(
     assert exit_code == 0
     assert captured.out == "CLI 完成\n"
     assert captured.err == ""
+
+
+def test_recover_cli_prints_safe_diagnostics_and_only_answer_to_stdout(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from coding_agent.events import RunStarted, StepStarted, ToolCallStarted
+    from coding_agent.messages import Message
+    from coding_agent.sessions import JsonlSessionStore
+
+    set_model_environment(monkeypatch)
+    client = ClosableClient()
+    monkeypatch.setattr(cli.httpx, "AsyncClient", lambda **kwargs: client)
+    requests: list[ModelRequest] = []
+
+    class RecoveryModel:
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            requests.append(request)
+            return ModelResponse(content="恢复后的回答", model=request.model)
+
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", lambda *, client: RecoveryModel())
+    store = JsonlSessionStore(user_data_dir())
+    root = Path.cwd().resolve()
+    secret_call = ToolCall(
+        id="call-recover",
+        name="write_file",
+        arguments='{"path":"secret-argument","content":"secret-argument"}',
+    )
+    with store.create(root) as writer:
+        writer.append_event(
+            RunStarted(run_id="run-old", turn_id="turn-old", sequence=1, task="旧任务")
+        )
+        writer.append_event(
+            StepStarted(run_id="run-old", turn_id="turn-old", sequence=2, step=1)
+        )
+        writer.append_message(
+            Message(role="assistant", content="", tool_calls=(secret_call,)),
+            run_id="run-old",
+            turn_id="turn-old",
+        )
+        writer.append_event(
+            ToolCallStarted(
+                run_id="run-old",
+                turn_id="turn-old",
+                sequence=3,
+                step=1,
+                call=secret_call,
+            )
+        )
+
+    recover_calls: list[Path] = []
+    original_recover = cli.JsonlSessionStore.recover_latest
+
+    def record_recover(self: cli.JsonlSessionStore, workspace: Path):
+        recover_calls.append(workspace)
+        return original_recover(self, workspace)
+
+    def unexpected_create(self: cli.JsonlSessionStore, workspace: Path):
+        raise AssertionError("--recover 不得创建新会话")
+
+    def unexpected_resume(self: cli.JsonlSessionStore, workspace: Path):
+        raise AssertionError("--recover 不得走普通 resume")
+
+    monkeypatch.setattr(cli.JsonlSessionStore, "recover_latest", record_recover)
+    monkeypatch.setattr(cli.JsonlSessionStore, "create", unexpected_create)
+    monkeypatch.setattr(cli.JsonlSessionStore, "resume_latest", unexpected_resume)
+
+    exit_code = cli.main(["--prompt", "恢复后的新任务", "--recover"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0, captured.err
+    assert recover_calls == [root]
+    assert "--recover" in cli.build_parser().format_help()
+    assert "run-old" in captured.err
+    assert "call-recover" in captured.err
+    assert "write_file" in captured.err
+    assert "secret-argument" not in captured.err
+    assert captured.out.strip() == "恢复后的回答"
+    diagnostic = requests[0].messages[-2]
+    assert diagnostic.role == "tool"
+    assert diagnostic.tool_call_id == "call-recover"
+    assert json.loads(diagnostic.content)["error"]["type"] == "tool_interrupted"
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--resume"],
+        ["--fork", "event-1"],
+        ["--switch", "event-1"],
+    ],
+)
+def test_recover_is_mutually_exclusive_with_other_session_options(
+    option: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--prompt", "任务", "--recover", *option])
+
+    assert caught.value.code == 2
+    assert "not allowed" in capsys.readouterr().err

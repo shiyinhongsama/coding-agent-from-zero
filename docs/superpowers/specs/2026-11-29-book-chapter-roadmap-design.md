@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–15 章已发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
+- 状态：第 1–15 章已发布，第 16 章本地实现完成但未发布；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -112,6 +112,8 @@
 **第 11 章历史记录**：第 11 章已完成并发布，实施计划为 `docs/superpowers/plans/2026-12-04-chapter-11-event-protocol.md`。新增八类不可变内存事件、同步 Dispatcher、独立 Run／Turn ID、严格递增序号、Step 与工具调用关联，以及成功／失败／取消互斥终态。完整模型响应与流式增量保持分离，事件与模型消息不混用；CLI 和 `AgentResult` 不变。本机离线筛选为 212 项通过、5 项跳过、2 项取消选择，默认全量为 212 项通过、7 项跳过；全仓 Ruff、模块入口、书籍构建、本章 HTML 和两张 SVG 解析均通过。实现提交 `f403229` 的 CI 运行 `47155149207` 第 2 次尝试通过，Publish book 运行 `47155149058` 成功，线上正文和两张 SVG 已核对；首次 Windows 失败及重跑记录保留在实施计划中。本机 console 入口仍受 `.pth` GBK 问题阻断；本章真实模型未验证。
 
 **当前进度（2026-12-05，第 15 章已发布）**：第 15 章已复用第 2 章起已有的 Executor Protocol，让 `build_tools()` 与 CLI 真正消费抽象，新增 `DockerExecutor`、`--executor local|docker` 和 `--docker-image`。两个后端共享 CommandResult 构造、输出截断和环境白名单；Docker 每次命令使用唯一命名容器，固定无网络、只读根、能力收缩、资源限制、显式 `--pull never` 和可写 Workspace 挂载。正常退出由 `--rm` 清理，超时与取消按容器名执行 `docker rm --force`，清理失败不伪装成功。非交互 autonomous＋local 在创建会话前失败关闭；权限、事件、会话树、CommandJournal 和 finish 证据路径不变。实施计划为 `docs/superpowers/plans/2026-12-05-chapter-15-executor-docker-isolation.md`。Docker 单元测试 7 项通过，与本地执行器回归合计 15 项通过；CLI／权限回归 51 项通过，跨后端综合场景 1 项通过；默认全量 370 项通过、9 项跳过，离线全量 370 项通过、5 项跳过、4 项取消选择。全仓 Ruff、模块入口、失败关闭、书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过；本机 console 仍受 `.pth` GBK 问题阻断。本机 `docker version` 返回 command not found，本机真实 Docker 未验证。实现提交 `8538c42` 的 CI 运行 `47498222561` 已在 Ubuntu 和 Windows 全部通过，Ubuntu 的真实 Docker 步骤成功；Publish book 运行 `47498222560` 构建与部署成功，线上正文、路线页和两张 SVG 已核对。第 16 章崩溃恢复与副作用不重放尚未实现，M3 未验收。
+
+**当前进度（2026-12-06，第 16 章本地实现完成，未发布）**：第 16 章已实现跨平台 OS 会话锁、严格 JSONL 行级诊断、活动 Run 恢复分析、`ToolCallInterrupted`、`RunInterrupted`、幂等 `recover_latest()` 与显式 `--recover`。恢复只追加必要标记和 tool 诊断，以新 Run／Turn 处理新提示，不自动重放旧工具、不回滚 Workspace 或 Git，也不自动修复损坏记录。设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`。真实 `os._exit(17)` 跨进程场景确认 marker 不重放、诊断进入新请求、Run ID 更新和普通恢复字节不变。默认全量 412 项通过、9 项跳过，离线全量 412 项通过、5 项跳过、4 项取消选择；Ruff、模块入口、本地书籍构建、本章 HTML 和源目录／`site/` 两张 SVG 解析均通过。通常的 pytest 与 zensical 入口仍受本机 `.pth` GBK 问题阻断，替代入口通过。改动尚未提交或推送，本章 CI／Pages 未验证；真实 dogfooding 因受控环境未配置凭据而未验证，M3 未验收。第 17 章尚未实现。
 
 **M3 综合成果**：Agent 具备可恢复会话、统一权限、取消和隔离执行能力，可以开始处理低风险真实任务。
 

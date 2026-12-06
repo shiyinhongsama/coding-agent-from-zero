@@ -263,3 +263,37 @@ def test_validate_append_does_not_mutate_tree() -> None:
 
     assert tree.active_event_id == "root"
     assert [message.content for message in tree.messages] == ["root"]
+
+
+def test_interrupted_events_are_content_nodes() -> None:
+    tool_interrupted = record(
+        "tool-interrupted",
+        "header",
+        "tool_call_interrupted",
+        {"sequence": 1, "step": 1, "call_id": "call-1", "reason": "中断"},
+    )
+    run_interrupted = record(
+        "run-interrupted",
+        "tool-interrupted",
+        "run_interrupted",
+        {"sequence": 2, "step": 1, "reason": "中断"},
+    )
+
+    tree = SessionTree([header(), tool_interrupted, run_interrupted])
+
+    assert tree.active_event_id == "run-interrupted"
+    assert tree.messages == ()
+
+
+@pytest.mark.parametrize("kind", ["tool_call_interrupted", "run_interrupted"])
+@pytest.mark.parametrize("field", ["run_id", "turn_id"])
+def test_interrupted_content_requires_run_envelope(kind: str, field: str) -> None:
+    payload = (
+        {"sequence": 1, "step": 1, "call_id": "call-1", "reason": "中断"}
+        if kind == "tool_call_interrupted"
+        else {"sequence": 2, "step": 1, "reason": "中断"}
+    )
+    invalid = replace(record("invalid", "header", kind, payload), **{field: None})
+
+    with pytest.raises(SessionFormatError, match="run_id 和 turn_id"):
+        SessionTree([header(), invalid])

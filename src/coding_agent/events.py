@@ -120,16 +120,44 @@ class RunCancelled(Event):
             raise ValueError("取消事件 step 必须为 None 或大于 0")
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCallInterrupted(StepEvent):
+    call_id: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        StepEvent.__post_init__(self)
+        if not self.call_id.strip():
+            raise ValueError("中断工具事件 call_id 不能为空")
+        if not self.reason.strip():
+            raise ValueError("中断工具事件 reason 不能为空")
+
+
+@dataclass(frozen=True, slots=True)
+class RunInterrupted(Event):
+    step: int | None
+    reason: str
+
+    def __post_init__(self) -> None:
+        Event.__post_init__(self)
+        if self.step is not None and self.step < 1:
+            raise ValueError("中断事件 step 必须为 None 或大于 0")
+        if not self.reason.strip():
+            raise ValueError("中断事件 reason 不能为空")
+
+
 AgentEvent = (
     RunStarted
     | StepStarted
     | ModelResponseReceived
     | ToolCallStarted
     | ToolResultReceived
+    | ToolCallInterrupted
     | PermissionChecked
     | RunCompleted
     | RunFailed
     | RunCancelled
+    | RunInterrupted
 )
 EventListener = Callable[[AgentEvent], None]
 

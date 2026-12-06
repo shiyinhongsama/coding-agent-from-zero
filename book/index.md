@@ -48,10 +48,7 @@
 - [第 13 章：会话树、分叉与分支切换](core/13-session-tree-branching.md)
 - [第 14 章：统一权限、审批与工作区信任](core/14-permissions-and-trust.md)
 - [第 15 章：Executor 抽象与 Docker 隔离](core/15-executor-docker-isolation.md)
-
-## 后续章节
-
-- 第 16 章：崩溃恢复与副作用不重放（尚未开始）。
+- [第 16 章：崩溃恢复与副作用不重放](core/16-crash-recovery.md)
 
 ## 本地阅读
 

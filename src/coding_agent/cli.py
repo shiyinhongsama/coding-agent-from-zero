@@ -25,6 +25,7 @@ from coding_agent.permissions import (
     ToolAccess,
 )
 from coding_agent.project_permissions import load_project_permission_rules
+from coding_agent.recovery import RecoveryReport
 from coding_agent.review import GitDiffProvider
 from coding_agent.sessions import JsonlSessionStore, user_data_dir
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
@@ -127,6 +128,31 @@ class TerminalApprovalHandler:
         )
 
 
+def print_recovery_report(report: RecoveryReport, *, stream=sys.stderr) -> None:
+    if report.previous_state == "selected":
+        print(
+            f"会话 {report.session_id} 已选择历史节点；可直接开始新 Run。",
+            file=stream,
+        )
+        return
+    print(
+        f"会话 {report.session_id} 的旧 Run {report.run_id} "
+        f"状态为 {report.previous_state}；仅追加诊断，未重放旧工具。",
+        file=stream,
+    )
+    groups = (
+        ("已中断", report.interrupted_calls),
+        ("未开始", report.not_started_calls),
+        ("结果事件缺失", report.result_event_missing_calls),
+    )
+    for label, calls in groups:
+        for call in calls:
+            print(
+                f"- {label}: {call.name} call_id={call.call_id} step={call.step}",
+                file=stream,
+            )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="coding-agent",
@@ -148,6 +174,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--switch",
         metavar="EVENT_ID",
         help="切换到当前工作区最近会话的已有内容叶节点，再运行新提示",
+    )
+    session_group.add_argument(
+        "--recover",
+        action="store_true",
+        help="显式恢复当前工作区最近异常会话，不重放旧工具，再运行新提示",
     )
     parser.add_argument(
         "--permission-mode",
@@ -247,10 +278,14 @@ async def _run(args: argparse.Namespace) -> int:
         session = store.fork_latest(root, args.fork)
     elif args.switch is not None:
         session = store.switch_latest(root, args.switch)
+    elif args.recover:
+        session = store.recover_latest(root)
     elif args.resume:
         session = store.resume_latest(root)
     else:
         session = store.create(root)
+    if session.recovery_report is not None:
+        print_recovery_report(session.recovery_report, stream=sys.stderr)
     with session:
         async with httpx.AsyncClient(
             base_url=base_url,

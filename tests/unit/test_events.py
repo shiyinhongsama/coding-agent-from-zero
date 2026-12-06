@@ -109,3 +109,42 @@ def test_permission_checked_requires_call_id_reason_and_valid_step() -> None:
         PermissionChecked(**(common | {"call_id": " "}), step=1)
     with pytest.raises(ValueError, match="reason"):
         PermissionChecked(**(common | {"reason": ""}), step=1)
+
+
+def test_interrupted_events_validate_required_fields() -> None:
+    from coding_agent.events import RunInterrupted, ToolCallInterrupted
+
+    with pytest.raises(ValueError, match="call_id"):
+        ToolCallInterrupted(
+            run_id="run-test",
+            turn_id="turn-test",
+            sequence=1,
+            step=1,
+            call_id=" ",
+            reason="结果未持久化",
+        )
+    with pytest.raises(ValueError, match="reason"):
+        ToolCallInterrupted(
+            run_id="run-test",
+            turn_id="turn-test",
+            sequence=1,
+            step=1,
+            call_id="call-1",
+            reason="",
+        )
+    with pytest.raises(ValueError, match="reason"):
+        RunInterrupted(
+            run_id="run-test",
+            turn_id="turn-test",
+            sequence=2,
+            step=None,
+            reason="",
+        )
+    with pytest.raises(ValueError, match="step"):
+        RunInterrupted(
+            run_id="run-test",
+            turn_id="turn-test",
+            sequence=2,
+            step=0,
+            reason="恢复时发现未完成 Run",
+        )

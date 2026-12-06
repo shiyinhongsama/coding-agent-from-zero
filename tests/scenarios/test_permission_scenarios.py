@@ -26,6 +26,7 @@ from coding_agent.permissions import (
     ToolAccess,
 )
 from coding_agent.project_permissions import load_project_permission_rules
+from coding_agent.session_lock import SessionLock
 from coding_agent.session_records import event_from_record
 from coding_agent.sessions import JsonlSessionStore, SessionWriter
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
@@ -412,7 +413,9 @@ def test_permission_audit_survives_session_reload(tmp_path: Path) -> None:
             assert result.answer == "拒绝已记录"
             path = session.path
 
-        assert not Path(f"{path}.lock").exists()
+        lock = SessionLock(Path(f"{path}.lock"))
+        lock.acquire()
+        lock.release()
         with store.resume_latest(tmp_path) as restored:
             events = [
                 event_from_record(record)
@@ -436,6 +439,8 @@ def test_permission_audit_survives_session_reload(tmp_path: Path) -> None:
             assert checked.outcome is PermissionOutcome.REJECTED
             assert checked.call_id == "write-1"
             assert checked.step == 1
-        assert not Path(f"{path}.lock").exists()
+        lock = SessionLock(Path(f"{path}.lock"))
+        lock.acquire()
+        lock.release()
 
     asyncio.run(scenario())

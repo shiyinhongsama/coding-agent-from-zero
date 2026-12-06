@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from coding_agent.session_lock import SessionLock
+
 PROGRAM = r"""
 import asyncio
 import json
@@ -101,7 +103,10 @@ def session_file(data_dir: Path) -> Path:
     sessions_dir = data_dir / "sessions"
     paths = list(sessions_dir.glob("*.jsonl"))
     assert len(paths) == 1
-    assert list(sessions_dir.glob("*.lock")) == []
+    for lock_path in sessions_dir.glob("*.lock"):
+        lock = SessionLock(lock_path)
+        lock.acquire()
+        lock.release()
     return paths[0]
 
 

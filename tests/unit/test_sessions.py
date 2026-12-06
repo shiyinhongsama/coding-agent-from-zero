@@ -14,6 +14,7 @@ from coding_agent.errors import (
 )
 from coding_agent.events import RunCancelled, RunCompleted, RunFailed, RunStarted
 from coding_agent.messages import Message
+from coding_agent.session_lock import SessionLock
 from coding_agent.sessions import JsonlSessionStore, SessionWriter, user_data_dir
 
 
@@ -42,6 +43,13 @@ def start_and_finish(writer: SessionWriter) -> None:
             run_id="run-1", turn_id="turn-1", sequence=2, answer="完成", steps=1
         )
     )
+
+
+def assert_lock_released(path: Path) -> None:
+    lock = SessionLock(Path(f"{path}.lock"))
+    lock.acquire()
+    lock.release()
+    assert lock.path.exists()
 
 
 def test_platform_data_directories_and_override(tmp_path: Path) -> None:
@@ -121,7 +129,7 @@ def test_second_writer_is_rejected_and_close_releases_lock(tmp_path: Path) -> No
     with store.resume_latest(tmp_path) as restored:
         assert restored.session_id == "session-1"
         assert restored.messages == ()
-    assert not Path(str(writer.path) + ".lock").exists()
+    assert_lock_released(writer.path)
     with pytest.raises(SessionError, match="关闭"):
         writer.append_message(
             Message(role="user", content="late"), run_id="run-1", turn_id="turn-1"
@@ -136,7 +144,7 @@ def test_unfinished_run_is_not_auto_resumed(tmp_path: Path) -> None:
         )
     with pytest.raises(SessionRecoveryError, match="未完成"):
         store.resume_latest(tmp_path)
-    assert not Path(str(writer.path) + ".lock").exists()
+    assert_lock_released(writer.path)
 
 
 def test_cancelled_run_is_not_auto_resumed(tmp_path: Path) -> None:
@@ -221,7 +229,7 @@ def test_broken_parent_chain_is_not_silently_accepted(tmp_path: Path) -> None:
 
     with pytest.raises(SessionFormatError, match="parent_id"):
         store.resume_latest(tmp_path)
-    assert not Path(str(path) + ".lock").exists()
+    assert_lock_released(path)
 
 
 def test_system_messages_are_not_persisted(tmp_path: Path) -> None:
@@ -361,7 +369,7 @@ def test_unknown_fork_target_does_not_append_or_leave_lock(tmp_path: Path) -> No
         store.fork_latest(tmp_path, "missing")
 
     assert path.read_bytes() == original
-    assert not Path(f"{path}.lock").exists()
+    assert_lock_released(path)
 
 
 def test_switch_to_non_leaf_is_rejected_without_appending(tmp_path: Path) -> None:
@@ -375,7 +383,7 @@ def test_switch_to_non_leaf_is_rejected_without_appending(tmp_path: Path) -> Non
         store.switch_latest(tmp_path, "event-3")
 
     assert path.read_bytes() == original
-    assert not Path(f"{path}.lock").exists()
+    assert_lock_released(path)
 
 
 @pytest.mark.parametrize("method_name", ["fork_latest", "switch_latest"])
@@ -389,7 +397,7 @@ def test_blank_selection_target_is_rejected(tmp_path: Path, method_name: str) ->
         getattr(store, method_name)(tmp_path, "  ")
 
     assert path.read_bytes() == original
-    assert not Path(f"{path}.lock").exists()
+    assert_lock_released(path)
 
 
 def test_explicit_fork_can_leave_failed_active_branch(tmp_path: Path) -> None:
@@ -417,7 +425,7 @@ def test_explicit_fork_can_leave_failed_active_branch(tmp_path: Path) -> None:
     with store.fork_latest(tmp_path, "event-3") as forked:
         assert forked.active_event_id == "event-3"
         assert [message.content for message in forked.messages] == ["任务"]
-    assert not Path(f"{path}.lock").exists()
+    assert_lock_released(path)
 
 
 def test_failed_selection_append_does_not_advance_active_tree(
@@ -440,3 +448,54 @@ def test_failed_selection_append_does_not_advance_active_tree(
         assert writer.records == original_records
         assert writer.active_event_id == original_active
         assert writer.messages == original_messages
+
+
+@pytest.mark.parametrize(
+    ("damage", "expected_fragment"),
+    [
+        ("blank", "空白"),
+        ("json", "JSON"),
+        ("utf8", "UTF-8"),
+        ("no_newline", "换行"),
+    ],
+)
+def test_damaged_jsonl_reports_path_and_line_without_modifying_bytes(
+    tmp_path: Path, damage: str, expected_fragment: str
+) -> None:
+    store = store_for(
+        tmp_path, ["session-1", "event-1", "event-2", "event-3", "event-4"]
+    )
+    with store.create(tmp_path) as writer:
+        start_and_finish(writer)
+        path = writer.path
+    original = path.read_bytes()
+    damaged = {
+        "blank": original + b"\n",
+        "json": original + b'{"format_version":\n',
+        "utf8": original + b"\xff\n",
+        "no_newline": original[:-1],
+    }[damage]
+    path.write_bytes(damaged)
+    expected_line = len(original.splitlines()) if damage == "no_newline" else 5
+
+    with pytest.raises(SessionFormatError) as caught:
+        store.resume_latest(tmp_path)
+
+    message = str(caught.value)
+    assert str(path) in message
+    assert f"第 {expected_line} 行" in message
+    assert expected_fragment in message
+    assert path.read_bytes() == damaged
+
+
+def test_resume_error_suggests_explicit_recovery(tmp_path: Path) -> None:
+    store = store_for(tmp_path, ["session-1", "event-1", "event-2"])
+    with store.create(tmp_path) as writer:
+        writer.append_event(
+            RunStarted(run_id="run-1", turn_id="turn-1", sequence=1, task="任务")
+        )
+
+    with pytest.raises(SessionRecoveryError) as caught:
+        store.resume_latest(tmp_path)
+
+    assert "--recover" in str(caught.value)

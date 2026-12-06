@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title desc">
+  <title id="title">崩溃恢复的严格加载与只追加流程</title>
+  <desc id="desc">恢复先获取 OS 锁并严格加载 JSONL。损坏记录进入报错且不修复的分支；有效记录只分析活动 Run，追加必要诊断和中断事实，再以新 Run 和 Turn 继续。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .danger { font: 700 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #be123c; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">恢复是一条受约束的只追加流水线</text>
+  <text x="60" y="92" class="subtitle">先证明输入可信，再分析活动事实；任何歧义都不能变成自动重放或静默修复</text>
+
+  <rect x="70" y="145" rx="14" width="265" height="105" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="202" y="183" text-anchor="middle" class="box-title">1. 获取 OS lock</text>
+  <text x="202" y="215" text-anchor="middle" class="box-text">同一 JSONL 拒绝第二写入者</text>
+  <text x="202" y="237" text-anchor="middle" class="small">锁文件保留，描述符持有锁</text>
+
+  <rect x="405" y="145" rx="14" width="280" height="105" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="545" y="183" text-anchor="middle" class="box-title">2. 严格加载 JSONL</text>
+  <text x="545" y="215" text-anchor="middle" class="box-text">UTF-8 · JSON · 换行 · 结构</text>
+  <text x="545" y="237" text-anchor="middle" class="small">路径与行号进入错误</text>
+
+  <rect x="985" y="140" rx="14" width="340" height="120" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <text x="1155" y="180" text-anchor="middle" class="danger">损坏记录 → 报错，不修复</text>
+  <text x="1155" y="214" text-anchor="middle" class="box-text">空白行 · 非法 JSON · 截断末行</text>
+  <text x="1155" y="241" text-anchor="middle" class="small">不截尾，不跳过，不改写原文件</text>
+  <path d="M685 197 H835 V200 H985" class="arrow"/>
+  <text x="825" y="180" text-anchor="middle" class="small">无效</text>
+
+  <rect x="70" y="340" rx="14" width="300" height="120" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="220" y="380" text-anchor="middle" class="box-title">3. 分析活动 Run</text>
+  <text x="220" y="414" text-anchor="middle" class="box-text">inspect_active_run(tree)</text>
+  <text x="220" y="441" text-anchor="middle" class="small">选择边界与旁支异常不混入</text>
+  <path d="M545 250 V300 H220 V340" class="arrow"/>
+  <text x="565" y="291" class="small">有效</text>
+
+  <rect x="460" y="330" rx="14" width="440" height="140" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="680" y="369" text-anchor="middle" class="box-title">4. 生成 RecoveryPlan</text>
+  <text x="680" y="404" text-anchor="middle" class="box-text">interrupted · not_started · result_event_missing</text>
+  <text x="680" y="434" text-anchor="middle" class="small">重复、孤儿、冲突记录失败关闭</text>
+  <text x="680" y="457" text-anchor="middle" class="small">只计算缺失记录，不查找或实例化旧 handler</text>
+  <path d="M370 400 H460" class="arrow"/>
+
+  <rect x="990" y="330" rx="14" width="335" height="140" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="1157" y="369" text-anchor="middle" class="box-title">5. 只追加必要事实</text>
+  <text x="1157" y="402" text-anchor="middle" class="box-text">ToolCallInterrupted → tool 诊断</text>
+  <text x="1157" y="430" text-anchor="middle" class="box-text">最后追加 RunInterrupted</text>
+  <text x="1157" y="456" text-anchor="middle" class="small">逐行 flush / fsync，重复恢复幂等</text>
+  <path d="M900 400 H990" class="arrow"/>
+
+  <rect x="355" y="570" rx="16" width="690" height="120" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="700" y="612" text-anchor="middle" class="box-title">6. Agent 创建新 Run／Turn</text>
+  <text x="700" y="646" text-anchor="middle" class="box-text">历史诊断进入模型请求，新提示由模型重新决策</text>
+  <text x="700" y="674" text-anchor="middle" class="small">RunInterrupted 时间戳是恢复判定时间，不是猜测的原崩溃时刻</text>
+  <path d="M1157 470 V525 H700 V570" class="arrow"/>
+
+  <rect x="55" y="755" rx="12" width="1290" height="95" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="700" y="793" text-anchor="middle" class="box-title">明确不做：旧工具不重放 · Workspace 与 Git 不回滚 · 外部副作用不撤销 · 损坏 JSONL 不自动修复</text>
+  <text x="700" y="827" text-anchor="middle" class="small">--recover 是显式入口；报告只写 stderr 的最小定位字段，成功 stdout 仍只有最终回答。</text>
+</svg>

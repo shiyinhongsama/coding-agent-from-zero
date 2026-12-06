@@ -11,18 +11,18 @@ from typing import Literal, Protocol
 from coding_agent.errors import (
     SessionError,
     SessionFormatError,
-    SessionLockError,
     SessionNotFoundError,
     SessionRecoveryError,
 )
-from coding_agent.events import (
-    AgentEvent,
-    RunCancelled,
-    RunCompleted,
-    RunFailed,
-    RunStarted,
-)
+from coding_agent.events import AgentEvent, RunInterrupted, ToolCallInterrupted
 from coding_agent.messages import Message
+from coding_agent.recovery import (
+    RecoveryReport,
+    diagnostic_message,
+    inspect_active_run,
+    plan_recovery,
+)
+from coding_agent.session_lock import SessionLock
 from coding_agent.session_records import (
     FORMAT_VERSION,
     SessionRecord,
@@ -83,30 +83,6 @@ class SessionSink(Protocol):
     def append_event(self, event: AgentEvent) -> None: ...
 
 
-class _SessionLock:
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self._acquired = False
-
-    def acquire(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            with self.path.open("x", encoding="utf-8") as stream:
-                stream.write(f"pid={os.getpid()}\n")
-        except FileExistsError as exc:
-            raise SessionLockError(f"会话已有写入者或遗留锁: {self.path}") from exc
-        except BaseException:
-            self.path.unlink(missing_ok=True)
-            raise
-        self._acquired = True
-
-    def release(self) -> None:
-        if not self._acquired:
-            return
-        self._acquired = False
-        self.path.unlink(missing_ok=True)
-
-
 class SessionWriter(SessionSink):
     def __init__(
         self,
@@ -116,9 +92,10 @@ class SessionWriter(SessionSink):
         path: Path,
         id_factory: Callable[[], str],
         clock: Callable[[], datetime],
-        lock: _SessionLock,
+        lock: SessionLock,
         records: tuple[SessionRecord, ...] = (),
         tree: SessionTree | None = None,
+        recovery_report: RecoveryReport | None = None,
     ) -> None:
         self.session_id = session_id
         self.workspace = workspace
@@ -128,6 +105,7 @@ class SessionWriter(SessionSink):
         self._lock = lock
         self._records = list(records)
         self._tree = SessionTree(records) if tree is None else tree
+        self._recovery_report = recovery_report
         self._closed = False
 
     @property
@@ -141,6 +119,10 @@ class SessionWriter(SessionSink):
     @property
     def records(self) -> tuple[SessionRecord, ...]:
         return tuple(self._records)
+
+    @property
+    def recovery_report(self) -> RecoveryReport | None:
+        return self._recovery_report
 
     def _record(
         self,
@@ -244,7 +226,7 @@ class JsonlSessionStore:
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         session_id = self._id_factory()
         path = self.sessions_dir / f"{session_id}.jsonl"
-        lock = _SessionLock(Path(f"{path}.lock"))
+        lock = SessionLock(Path(f"{path}.lock"))
         lock.acquire()
         writer = SessionWriter(
             session_id=session_id,
@@ -275,13 +257,33 @@ class JsonlSessionStore:
             raise
         return writer
 
+    @staticmethod
+    def _parse_line(path: Path, line_number: int, raw_line: bytes) -> SessionRecord:
+        if not raw_line.endswith(b"\n"):
+            raise SessionFormatError(
+                f"会话 {path} 第 {line_number} 行未以换行结束，可能发生截断"
+            )
+        if not raw_line.strip():
+            raise SessionFormatError(f"会话 {path} 第 {line_number} 行为空白记录")
+        try:
+            line = raw_line.decode("utf-8")
+            return record_from_json(line)
+        except UnicodeError as exc:
+            raise SessionFormatError(
+                f"会话 {path} 第 {line_number} 行不是合法 UTF-8"
+            ) from exc
+        except SessionFormatError as exc:
+            raise SessionFormatError(
+                f"会话 {path} 第 {line_number} 行 JSON 或信封无效: {exc}"
+            ) from exc
+
     def _read_header(self, path: Path) -> SessionRecord:
         try:
-            with path.open(encoding="utf-8") as stream:
-                line = stream.readline()
-            header = record_from_json(line)
-        except (OSError, UnicodeError, SessionFormatError) as exc:
+            with path.open("rb") as stream:
+                raw_line = stream.readline()
+        except OSError as exc:
             raise SessionFormatError(f"无法读取会话版本头 {path}: {exc}") from exc
+        header = self._parse_line(path, 1, raw_line)
         if header.kind != "session_header" or header.parent_id is not None:
             raise SessionFormatError(f"会话首行必须是版本头: {path}")
         workspace = header.payload.get("workspace")
@@ -290,55 +292,48 @@ class JsonlSessionStore:
         return header
 
     def _load(self, path: Path) -> tuple[tuple[SessionRecord, ...], SessionTree]:
-        with path.open(encoding="utf-8") as stream:
-            records = tuple(record_from_json(line) for line in stream if line.strip())
+        records: list[SessionRecord] = []
+        with path.open("rb") as stream:
+            for line_number, raw_line in enumerate(stream, start=1):
+                records.append(self._parse_line(path, line_number, raw_line))
         if not records or records[0].kind != "session_header":
-            raise SessionFormatError("会话首行必须是版本头")
+            raise SessionFormatError(f"会话首行必须是版本头: {path}")
         header = records[0]
         workspace = header.payload.get("workspace")
         if not isinstance(workspace, str) or not workspace.strip():
-            raise SessionFormatError("会话版本头缺少 workspace")
+            raise SessionFormatError(f"会话版本头缺少 workspace: {path}")
 
         tree = SessionTree()
         for index, record in enumerate(records):
-            if index and record.kind not in {
-                "message",
-                "branch_selected",
-                "session_header",
-            }:
-                event_from_record(record)
-            tree.validate_append(record)
-            tree.commit(record)
-        return records, tree
+            try:
+                if index and record.kind not in {
+                    "message",
+                    "branch_selected",
+                    "session_header",
+                }:
+                    event_from_record(record)
+                tree.validate_append(record)
+                tree.commit(record)
+            except SessionFormatError as exc:
+                raise SessionFormatError(
+                    f"会话 {path} 第 {index + 1} 行结构无效: {exc}"
+                ) from exc
+        return tuple(records), tree
 
     @staticmethod
     def _validate_resumable(tree: SessionTree) -> None:
-        active_run: str | None = None
-        last_terminal: str | None = None
-        run_reset_index = tree.run_reset_index
-        for index, record in enumerate(tree.active_path):
-            if record.kind == "message":
-                continue
-            event = event_from_record(record)
-            if isinstance(event, RunStarted):
-                starts_after_selection = (
-                    run_reset_index is not None and index >= run_reset_index
-                )
-                if active_run is not None and not starts_after_selection:
-                    raise SessionFormatError("会话包含嵌套 Run")
-                active_run = event.run_id
-                if starts_after_selection:
-                    run_reset_index = None
-            elif isinstance(event, RunCompleted | RunFailed | RunCancelled):
-                if active_run != event.run_id:
-                    raise SessionFormatError("运行终态与活动 Run 不匹配")
-                active_run = None
-                last_terminal = record.kind
-
-        if active_run is not None:
-            raise SessionRecoveryError("会话包含未完成的 Run")
-        if last_terminal in {"run_failed", "run_cancelled"}:
-            raise SessionRecoveryError("本章只自动恢复最后正常完成的会话")
+        inspection = inspect_active_run(tree)
+        if inspection.state in {"empty", "completed"} or (
+            inspection.state == "selected"
+            and tree.active_path
+            and tree.active_path[-1].kind == "run_completed"
+        ):
+            return
+        if inspection.state == "unfinished":
+            raise SessionRecoveryError("会话包含未完成的 Run；请使用 --recover")
+        raise SessionRecoveryError(
+            "本章只自动恢复最后正常完成的会话；异常或选择边界请使用 --recover"
+        )
 
     def _open_latest(
         self, workspace: Path, *, require_resumable: bool
@@ -356,7 +351,7 @@ class JsonlSessionStore:
             raise SessionNotFoundError("当前工作区没有可恢复会话")
 
         _, session_id, path = max(candidates, key=lambda item: (item[0], item[1]))
-        lock = _SessionLock(Path(f"{path}.lock"))
+        lock = SessionLock(Path(f"{path}.lock"))
         lock.acquire()
         try:
             records, tree = self._load(path)
@@ -379,6 +374,54 @@ class JsonlSessionStore:
 
     def resume_latest(self, workspace: Path) -> SessionWriter:
         return self._open_latest(workspace, require_resumable=True)
+
+    def recover_latest(self, workspace: Path) -> SessionWriter:
+        writer = self._open_latest(workspace, require_resumable=False)
+        try:
+            plan = plan_recovery(writer._tree, session_id=writer.session_id)
+            if plan.actions or plan.append_run_interrupted:
+                assert plan.report.run_id is not None
+                assert plan.turn_id is not None
+            run_id = plan.report.run_id
+            turn_id = plan.turn_id
+            sequence = plan.next_sequence
+            for action in plan.actions:
+                if action.needs_marker:
+                    assert run_id is not None and turn_id is not None
+                    writer.append_event(
+                        ToolCallInterrupted(
+                            run_id=run_id,
+                            turn_id=turn_id,
+                            sequence=sequence,
+                            step=action.call.step,
+                            call_id=action.call.call_id,
+                            reason="恢复时发现工具结果未完整持久化",
+                        )
+                    )
+                    sequence += 1
+                if action.needs_message:
+                    assert run_id is not None and turn_id is not None
+                    writer.append_message(
+                        diagnostic_message(action),
+                        run_id=run_id,
+                        turn_id=turn_id,
+                    )
+            if plan.append_run_interrupted:
+                assert run_id is not None and turn_id is not None
+                writer.append_event(
+                    RunInterrupted(
+                        run_id=run_id,
+                        turn_id=turn_id,
+                        sequence=sequence,
+                        step=plan.active_step,
+                        reason="恢复时发现未完成 Run",
+                    )
+                )
+            writer._recovery_report = plan.report
+        except BaseException:
+            writer.close()
+            raise
+        return writer
 
     def _select_latest(
         self,
