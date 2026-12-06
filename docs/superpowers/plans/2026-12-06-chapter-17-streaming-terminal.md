@@ -1714,5 +1714,5 @@ Expected: 无空白错误，所有改动均可解释。实现代码是否提交�
 - `zensical build --clean` 报告 `No issues found`。第 17 章 HTML 和 M4 导航存在，第 18 章空页面不存在；源目录与 `site/` 中四份 SVG 均通过 XML 解析。
 - 对 `src/`、`tests/`、`book/`、`docs/` 的常见 API Key 与私钥样式扫描无真实秘密命中；未写入用户此前提供的密钥，未生成本次真实响应日志。
 - complete／stream 综合场景仅归一化 pytest 输出中的 nondeterministic 耗时字符串；消息正文、ToolCall、权限、Run 终态、JSONL 与文件内容仍严格比较。
-- **真实 REPL dogfooding 未验证**；真实流式模型、CI、Pages 和本机真实 Docker 也未验证。本章不自动验收 M3／M4。
-- 当前实现与文档改动尚未提交或推送，等待用户明确授权后再进行发布与双平台 CI／Pages 核对。
+- **真实 REPL dogfooding 未验证**；真实流式模型和本机真实 Docker 也未验证。本章不自动验收 M3／M4。
+- 实现提交 `b99b33e` 已推送。CI 运行 `47653483080` 的 Ubuntu 与 Windows 作业全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建，Ubuntu 真实 Docker 集成测试成功；Publish book 运行 `47653483148` 的构建与 Pages 部署成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
