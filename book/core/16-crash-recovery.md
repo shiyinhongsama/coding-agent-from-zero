@@ -413,7 +413,7 @@ CLI 分派顺序为 fork、switch、recover、resume、create。恢复报告写�
 
 ## 本章检查点
 
-本章实现、专项场景、全量回归和本地书籍构建已经完成；改动尚未提交或推送。
+本章实现、专项场景、全量回归和书籍构建已经完成，原始实现随提交 `1117071` 发布。发布后的 Windows CI 暴露了一个既有执行器竞态，本机回归修复已完成，但尚未提交。
 
 - 锁与同进程／跨进程回归：24 项通过。
 - 中断事件、序列化、SessionTree、Agent：101 项通过。
@@ -422,15 +422,13 @@ CLI 分派顺序为 fork、switch、recover、resume、create。恢复报告写�
 - Store、Agent、会话与权限综合：92 项通过。
 - CLI：48 项通过；CLI、真实崩溃与锁组合：51 项通过。
 - 真实崩溃场景：1 项通过，退出码 17、marker 不重放、诊断进入新请求、新 Run ID 和普通恢复字节不变均已断言。
-- 默认全量：收集 421 项，412 项通过、9 项跳过；其中 5 项为 Windows 符号链接权限，2 项真实模型和 2 项真实 Docker 默认跳过。
-- 离线全量：412 项通过、5 项跳过、4 项取消选择。
-- `ruff format .` 已执行；随后 `ruff check .` 通过，`ruff format --check .` 确认 75 个文件格式一致。
-- 模块入口 `python -m coding_agent --help`：通过，帮助将 `--recover` 与 resume／fork／switch 放在同一互斥组。
-- 差异中的 API Key 样式扫描无匹配，`git diff --check` 通过；变更清单没有临时 marker、会话 JSONL 或 `site/`。
-- 通常的 `uv run pytest` 与 `uv run zensical build --clean` 仍受本机既有 `.pth` GBK 解码问题阻断；使用既定 `python -S` 替代入口后，全量测试与书籍构建通过。
-- 本地书籍构建：报告 `No issues found`；第 16 章 HTML 已生成，源目录与 `site/` 中两张 SVG 共四份文件均通过 XML 解析。
-- 真实模型 dogfooding：未验证。当前受控环境未配置 `OPENAI_API_KEY`、`OPENAI_MODEL` 和 `OPENAI_BASE_URL`，没有使用 Fake Model 冒充真实运行，M3 保持未验收。
-- 本次改动未提交或推送；本章 CI、Pages、线上正文和线上 SVG 均未验证。
+- 原始实现默认全量：收集 421 项，412 项通过、9 项跳过；离线全量 412 项通过、5 项跳过、4 项取消选择。
+- 原始实现的 Ruff、模块入口、本地书籍构建和四份 SVG 解析均通过；通常的 pytest 与 zensical 入口仍受本机既有 `.pth` GBK 解码问题阻断，替代入口通过。
+- 提交 `1117071` 的 CI 运行 `47625768260`：Ubuntu 全部通过；Windows 在既有 `test_command_timeout_is_structured` 的第二次进程等待中失败，其余 416 项通过、4 项取消选择。
+- Publish book 运行 `47625768256` 成功；线上正文、路线页和两张 SVG 均已核对，线上 SVG 均通过 XML 解析。
+- 发布后回归测试确认 Windows 清理会重复等待进程完成；修复删除第二个 `process.wait()`，统一交给既有 `communicate()` 任务。新测试在旧实现上失败、修复后通过，Python 3.12.10 下执行器 9 项通过。
+- 修复后默认全量：413 项通过、9 项跳过；离线全量：413 项通过、5 项跳过、4 项取消选择。Ruff 和 75 个文件格式检查通过。
+- 该修复尚未提交或推送，新的 CI 未验证；真实模型 dogfooding 未验证，M3 保持未验收。
 - 第 17 章流式交互终端尚未实现。
 
 下一章将进入流式交互终端。无论界面如何实时展示，都必须继续复用本章的持久事实和恢复边界，不能让更漂亮的输出掩盖工具副作用状态。

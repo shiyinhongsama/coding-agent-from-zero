@@ -145,6 +145,32 @@ def test_command_timeout_is_structured(tmp_path: Path) -> None:
     assert "timed_out: true" in observation
 
 
+def test_windows_taskkill_leaves_process_completion_to_communication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeKiller:
+        returncode = 0
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"", b""
+
+    class ExitedProcess:
+        pid = 123
+        returncode = 1
+
+        async def wait(self) -> int:
+            raise AssertionError("communicate() already owns process completion")
+
+    async def create_killer(*args: str, **kwargs: object) -> FakeKiller:
+        assert args == ("taskkill", "/PID", "123", "/T", "/F")
+        return FakeKiller()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", create_killer)
+    executor = ShellExecutor(workspace=tmp_path)
+
+    asyncio.run(executor._terminate_windows_tree(ExitedProcess()))
+
+
 def test_output_is_truncated_with_total_length(tmp_path: Path) -> None:
     executor = ShellExecutor(workspace=tmp_path, max_output_chars=4)
 

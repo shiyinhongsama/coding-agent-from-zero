@@ -227,12 +227,8 @@ class ShellExecutor:
                 f"taskkill 清理失败: exit_code={killer.returncode}; {diagnostic}"
             )
 
-        try:
-            await asyncio.wait_for(process.wait(), timeout=5)
-        except TimeoutError as exc:
-            raise ExecutorError(
-                f"Shell 子进程在 taskkill 后仍未退出: PID {process.pid}"
-            ) from exc
+        # The persistent communicate() task owns process.wait(). A second wait
+        # can time out while Windows is closing pipes for an already-exited process.
 
 
 def format_observation(result: CommandResult) -> str:

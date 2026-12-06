@@ -790,4 +790,5 @@ Expected: 无空白错误；变更仅限本计划文件及设计文档。是否�
 - 模块入口帮助已验证，`--recover` 与 resume／fork／switch 位于同一互斥组。真实崩溃场景断言 stderr 不包含旧工具参数；API Key 样式扫描无匹配，`git diff --check` 通过，状态中没有临时 marker、会话 JSONL 或 `site/`。
 - 真实 dogfooding 未验证：受控环境中的 `OPENAI_API_KEY`、`OPENAI_MODEL` 与 `OPENAI_BASE_URL` 均未设置，因此没有运行真实模型，也没有以 Fake Model 代替。M3 保持未验收。
 - 正文、README、AGENTS、路线页、路线设计规格和本章设计规格均已回填真实结果。第 17 章未实现。
-- 本次改动未提交、未推送、未发布；本章 CI、Pages、线上正文和线上 SVG 未验证。不得沿用第 15 章的发布证据作为本章结果。
+- 原始实现提交 `1117071` 已推送；CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 `test_command_timeout_is_structured` 的第二次进程等待中失败，其余 416 项通过、4 项取消选择。Publish book 运行 `47625768256` 成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。
+- 发布后已定位并修复 Windows 重复等待：新增回归测试在旧实现上因第二次 `process.wait()` 失败，删除该等待后通过；进程完成由既有 `communicate()` 任务统一拥有。Python 3.12.10 下执行器 9 项通过；修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，Ruff 与 75 个文件格式检查通过。该修复尚未提交或推送，新的 CI 未验证；真实 dogfooding 仍未验证，M3 保持未验收。
