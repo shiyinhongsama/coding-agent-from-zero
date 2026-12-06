@@ -11,10 +11,12 @@ from coding_agent.agent import Agent, AgentConfig
 from coding_agent.completion import CommandJournal, FinishTool
 from coding_agent.docker_executor import DockerExecutor
 from coding_agent.errors import AgentError, ConfigurationError
+from coding_agent.events import EventDispatcher
 from coding_agent.executor import Executor, ShellExecutor, format_observation
 from coding_agent.file_tools import register_file_tools
 from coding_agent.model import OpenAICompatibleModel
 from coding_agent.permissions import (
+    ApprovalHandler,
     ApprovalRequest,
     ApprovalResponse,
     ApprovalService,
@@ -27,7 +29,8 @@ from coding_agent.permissions import (
 from coding_agent.project_permissions import load_project_permission_rules
 from coding_agent.recovery import RecoveryReport
 from coding_agent.review import GitDiffProvider
-from coding_agent.sessions import JsonlSessionStore, user_data_dir
+from coding_agent.sessions import JsonlSessionStore, SessionWriter, user_data_dir
+from coding_agent.terminal import Terminal, TerminalStatus
 from coding_agent.tools import ToolContext, ToolDefinition, ToolRegistry, ToolResult
 from coding_agent.workspace import Workspace
 
@@ -158,7 +161,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="coding-agent",
         description=("M3：统一权限的编码 Agent；默认逐次审批写入与 Shell，均不是沙箱"),
     )
-    parser.add_argument("--prompt", required=True, help="要完成的任务")
+    parser.add_argument(
+        "--prompt",
+        help=(
+            "要完成的任务；省略且 stdin/stdout/stderr 均为 TTY 时进入交互终端，"
+            "输入 /help 查看五个命令"
+        ),
+    )
     session_group = parser.add_mutually_exclusive_group()
     session_group.add_argument(
         "--resume",
@@ -220,6 +229,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def _run(args: argparse.Namespace) -> int:
+    if args.prompt is not None:
+        return await _run_single(args)
+    if not (sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()):
+        raise ConfigurationError("无 --prompt 时需要 stdin/stdout/stderr 均为交互终端")
+    return await _run_repl(args)
+
+
+async def _run_single(args: argparse.Namespace) -> int:
     if not args.prompt.strip():
         raise ConfigurationError("--prompt 不能为空")
     api_key = os.environ.get("OPENAI_API_KEY")
@@ -326,3 +343,111 @@ def main(argv: Sequence[str] | None = None) -> int:
     except AgentError as exc:
         print(f"运行失败: {exc}", file=sys.stderr)
         return 1
+
+
+async def _run_repl(args: argparse.Namespace) -> int:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    model_name = os.environ.get("OPENAI_MODEL")
+    if not api_key:
+        raise ConfigurationError("缺少环境变量 OPENAI_API_KEY")
+    if not model_name:
+        raise ConfigurationError("缺少环境变量 OPENAI_MODEL")
+    for option_value in (args.fork, args.switch):
+        if option_value is not None and not option_value.strip():
+            raise ConfigurationError("EVENT_ID 不能为空")
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1/")
+
+    config = AgentConfig(
+        model=model_name,
+        max_steps=args.max_steps,
+        max_seconds=args.max_seconds,
+        command_timeout=args.command_timeout,
+    )
+    root = Path.cwd().resolve()
+    trusted = bool(args.trust_workspace)
+    mode = PermissionMode(args.permission_mode)
+    if mode is PermissionMode.READ_ONLY and (args.allow_write or args.allow_shell):
+        raise ConfigurationError("read-only 不能与 --allow-write 或 --allow-shell 同用")
+
+    workspace = Workspace(root)
+    rules = list(load_project_permission_rules(workspace, trusted=trusted))
+    if args.allow_write:
+        rules.extend(
+            PermissionRule(tool=name, effect=Decision.ALLOW)
+            for name in ("write_file", "edit_file")
+        )
+    if args.allow_shell:
+        rules.append(PermissionRule(tool="shell", effect=Decision.ALLOW))
+    policy = PermissionPolicy(mode, rules=tuple(rules), trusted=trusted)
+    interactive = sys.stdin.isatty() and sys.stderr.isatty()
+    if (
+        mode is PermissionMode.AUTONOMOUS
+        and not interactive
+        and args.executor != "docker"
+    ):
+        raise ConfigurationError(
+            "非交互 autonomous 必须使用 --executor docker 或等价外部沙箱"
+        )
+
+    store = JsonlSessionStore(user_data_dir())
+    if args.fork is not None:
+        session = store.fork_latest(root, args.fork)
+    elif args.switch is not None:
+        session = store.switch_latest(root, args.switch)
+    elif args.recover:
+        session = store.recover_latest(root)
+    elif args.resume:
+        session = store.resume_latest(root)
+    else:
+        session = store.create(root)
+    if session.recovery_report is not None:
+        print_recovery_report(session.recovery_report, stream=sys.stdout)
+
+    with session:
+        async with httpx.AsyncClient(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=args.model_timeout,
+        ) as client:
+            model = OpenAICompatibleModel(client=client)
+
+            def agent_factory(
+                writer: SessionWriter,
+                events: EventDispatcher,
+                approval_handler: ApprovalHandler,
+            ) -> Agent:
+                session_workspace = Workspace(root)
+                executor = create_executor(
+                    backend=args.executor,
+                    workspace=root,
+                    docker_image=args.docker_image,
+                )
+                approvals = ApprovalService(policy, approval_handler)
+                tools = build_tools(
+                    executor=executor,
+                    workspace=session_workspace,
+                    approvals=approvals,
+                )
+                return Agent(
+                    model=model,
+                    tools=tools,
+                    environment=executor.description,
+                    config=config,
+                    events=events,
+                    session=writer,
+                )
+
+            terminal = Terminal(
+                store=store,
+                workspace=root,
+                agent_factory=agent_factory,
+                status=TerminalStatus(
+                    model=model_name,
+                    permission_mode=mode.value,
+                    executor=args.executor,
+                    workspace=root,
+                ),
+                read_line=input,
+                output=sys.stdout,
+            )
+            return await terminal.run(session)

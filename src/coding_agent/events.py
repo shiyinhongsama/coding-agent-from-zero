@@ -55,6 +55,16 @@ class ModelResponseReceived(StepEvent):
 
 
 @dataclass(frozen=True, slots=True)
+class ModelTextDelta(StepEvent):
+    text: str
+
+    def __post_init__(self) -> None:
+        StepEvent.__post_init__(self)
+        if not isinstance(self.text, str) or not self.text:
+            raise ValueError("临时文本事件 text 必须是非空字符串")
+
+
+@dataclass(frozen=True, slots=True)
 class ToolCallStarted(StepEvent):
     call: ToolCall
 
@@ -150,6 +160,7 @@ AgentEvent = (
     RunStarted
     | StepStarted
     | ModelResponseReceived
+    | ModelTextDelta
     | ToolCallStarted
     | ToolResultReceived
     | ToolCallInterrupted

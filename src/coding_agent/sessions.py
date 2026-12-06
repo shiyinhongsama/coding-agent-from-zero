@@ -151,10 +151,13 @@ class SessionWriter(SessionSink):
             raise SessionError("会话 Writer 已关闭")
         self._tree.validate_append(record)
         line = record_to_json(record) + "\n"
-        with self.path.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(line)
-            stream.flush()
-            os.fsync(stream.fileno())
+        try:
+            with self.path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(line)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except OSError as exc:
+            raise SessionError(f"会话写盘失败: {self.path}") from exc
         self._tree.commit(record)
         self._records.append(record)
 

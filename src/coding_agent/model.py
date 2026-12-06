@@ -1,7 +1,8 @@
 import asyncio
 import random
-from collections.abc import Awaitable, Callable
-from typing import Any, NoReturn, Protocol
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, NoReturn, Protocol, runtime_checkable
 
 import httpx
 
@@ -18,12 +19,39 @@ from coding_agent.messages import (
     ToolCall,
     Usage,
 )
+from coding_agent.streaming import EmptyStreamError, SSEDecoder, StreamAssembler
 
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
 class Model(Protocol):
     async def complete(self, request: ModelRequest) -> ModelResponse: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ModelStreamText:
+    text: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str) or not self.text:
+            raise ValueError("流式文本必须是非空字符串")
+
+
+@dataclass(frozen=True, slots=True)
+class ModelStreamDone:
+    response: ModelResponse
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.response, ModelResponse):
+            raise TypeError("流式结束事件必须包含完整模型响应")
+
+
+ModelStreamEvent = ModelStreamText | ModelStreamDone
+
+
+@runtime_checkable
+class StreamingModel(Protocol):
+    def stream(self, request: ModelRequest) -> AsyncIterator[ModelStreamEvent]: ...
 
 
 class _EmptyResponseError(Exception):
@@ -46,7 +74,7 @@ class OpenAICompatibleModel:
         self._sleep = sleep
         self._jitter = jitter
 
-    async def complete(self, request: ModelRequest) -> ModelResponse:
+    def _payload(self, request: ModelRequest, *, stream: bool) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": request.model,
             "messages": [self._encode_message(message) for message in request.messages],
@@ -64,6 +92,12 @@ class OpenAICompatibleModel:
                 }
                 for tool in request.tools
             ]
+        if stream:
+            payload["stream"] = True
+        return payload
+
+    async def complete(self, request: ModelRequest) -> ModelResponse:
+        payload = self._payload(request, stream=False)
 
         for attempt in range(self._max_retries + 1):
             try:
@@ -93,6 +127,50 @@ class OpenAICompatibleModel:
 
             self._raise_non_retryable(response.status_code)
 
+        raise AssertionError("unreachable")
+
+    async def stream(self, request: ModelRequest) -> AsyncIterator[ModelStreamEvent]:
+        payload = self._payload(request, stream=True)
+        for attempt in range(self._max_retries + 1):
+            decoder = SSEDecoder()
+            assembler = StreamAssembler(request_model=request.model)
+            try:
+                async with self._client.stream(
+                    "POST", "chat/completions", json=payload
+                ) as response:
+                    if response.status_code != 200:
+                        if response.status_code in _RETRYABLE_STATUS:
+                            if attempt < self._max_retries:
+                                await self._sleep(
+                                    self._backoff(attempt, response.headers)
+                                )
+                                continue
+                            raise ModelError(
+                                f"模型服务持续不可用: HTTP {response.status_code}"
+                            )
+                        self._raise_non_retryable(response.status_code)
+                    async for chunk in response.aiter_bytes():
+                        for data in decoder.feed(chunk):
+                            text = assembler.accept(data)
+                            if text is not None:
+                                yield ModelStreamText(text=text)
+                    for data in decoder.finish():
+                        text = assembler.accept(data)
+                        if text is not None:
+                            yield ModelStreamText(text=text)
+                    final_response = assembler.finish()
+            except EmptyStreamError as exc:
+                if attempt == self._max_retries:
+                    raise ModelResponseError("模型持续返回空响应") from exc
+                await self._sleep(self._backoff(attempt, response.headers))
+                continue
+            except httpx.TransportError as exc:
+                if attempt == self._max_retries or not assembler.retry_safe:
+                    raise ModelError("模型流式网络请求失败") from exc
+                await self._sleep(self._backoff(attempt, response_headers=None))
+                continue
+            yield ModelStreamDone(response=final_response)
+            return
         raise AssertionError("unreachable")
 
     @staticmethod

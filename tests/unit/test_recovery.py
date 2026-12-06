@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from coding_agent.errors import SessionFormatError, SessionRecoveryError
+from coding_agent.errors import SessionError, SessionFormatError, SessionRecoveryError
 from coding_agent.events import (
     RunCancelled,
     RunCompleted,
@@ -478,8 +478,10 @@ def test_failure_during_recovery_can_be_completed_without_duplicate_records(
         real_fsync(fd)
 
     monkeypatch.setattr(sessions_module.os, "fsync", fail_second_fsync)
-    with pytest.raises(OSError, match="disk unavailable"):
+    with pytest.raises(SessionError, match="会话写盘失败") as caught:
         store.recover_latest(tmp_path)
+    assert isinstance(caught.value.__cause__, OSError)
+    assert str(caught.value.__cause__) == "disk unavailable"
     monkeypatch.undo()
 
     with store.recover_latest(tmp_path) as recovered:

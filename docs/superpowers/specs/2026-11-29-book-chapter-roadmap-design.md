@@ -115,6 +115,8 @@
 
 **当前进度（2026-12-06，第 16 章已发布，CI 修复已验证）**：第 16 章已实现跨平台 OS 会话锁、严格 JSONL 行级诊断、活动 Run 恢复分析、`ToolCallInterrupted`、`RunInterrupted`、幂等 `recover_latest()` 与显式 `--recover`，并随提交 `1117071` 发布。恢复只追加必要标记和 tool 诊断，以新 Run／Turn 处理新提示，不自动重放旧工具、不回滚 Workspace 或 Git，也不自动修复损坏记录。设计规格为 `docs/superpowers/specs/2026-12-05-chapter-16-crash-recovery-design.md`，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-16-crash-recovery.md`。Publish book 运行 `47625768256` 成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。CI 运行 `47625768260` 的 Ubuntu 作业通过，Windows 在既有 Shell 超时用例的第二次进程等待中失败；已用回归测试锁定并移除重复等待，完成等待统一由既有 `communicate()` 任务拥有。修复后默认全量 413 项通过、9 项跳过，离线全量 413 项通过、5 项跳过、4 项取消选择，执行器 9 项、Ruff 和格式检查通过。修复提交 `c7db88c` 已推送；CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Ubuntu 真实 Docker 步骤成功；Publish book 运行 `47629890700` 的构建与 Pages 部署成功，线上第 10 章、第 16 章和路线页已核对。真实 dogfooding 未验证，M3 未验收。第 17 章尚未实现。
 
+**第 17 章实施记录（2026-12-06，本机实现完成，未发布）**：本章采用真实 Chat Completions SSE、供应商无关的 `ModelStreamText`／`ModelStreamDone` 和轻量行式 REPL。SSE 字节经 `SSEDecoder` 与 `StreamAssembler` 组装，文本以临时 `ModelTextDelta` 发布但不写入 JSONL；完整 assistant Message 与 `ModelResponseReceived` 先持久化，再进入工具执行。首文本或工具片段后不再自动重试，失败和取消不保存半截 assistant，FORMAT_VERSION 保持 1。`Terminal`、`TerminalRenderer` 与 CLI factory 提供 `/help`、`/status`、`/new`、`/resume`、`/exit`，切换会话重建 Workspace、权限、执行器和验证证据；REPL stdout 是人的界面，单次模式 stdout 契约不变。设计规格为 `docs/superpowers/specs/2026-12-06-chapter-17-streaming-terminal-design.md`，实施计划为 `docs/superpowers/plans/2026-12-06-chapter-17-streaming-terminal.md`。默认全量收集 505 项，494 项通过、11 项跳过；离线全量 494 项通过、5 项跳过、6 项取消选择。Ruff、85 个文件格式检查、模块入口、本地书籍构建、M4 导航和四份 SVG 解析通过；console 入口仍受既有 `.pth` GBK 问题阻断。真实流式模型、真实 REPL 人工 dogfooding、CI 和 Pages 未验证，M3／M4 不自动验收。
+
 **M3 综合成果**：Agent 具备可恢复会话、统一权限、取消和隔离执行能力，可以开始处理低风险真实任务。
 
 ### 第四部分：成为日常工具｜M4

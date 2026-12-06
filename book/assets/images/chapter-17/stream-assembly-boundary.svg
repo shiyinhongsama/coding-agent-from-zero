@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="940" viewBox="0 0 1400 940" role="img" aria-labelledby="title desc">
+  <title id="title">流式组装、临时事件与工具执行边界</title>
+  <desc id="desc">SSE 字节经过 data 事件和文本工具增量组装。文本可作为临时 ModelTextDelta 显示；只有完整 ModelResponse、assistant Message 和 ModelResponseReceived 持久化后，工具执行 Gate 才打开。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .label { font: 700 17px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #1e40af; }
+      .danger { font: 700 17px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #be123c; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1400" height="940" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">文本可以先看见，工具必须最后执行</text>
+  <text x="60" y="92" class="subtitle">网络分帧不是业务事实；临时展示不是持久历史；参数片段不是可执行指令</text>
+
+  <rect x="55" y="140" rx="14" width="200" height="110" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="155" y="178" text-anchor="middle" class="box-title">SSE bytes</text>
+  <text x="155" y="209" text-anchor="middle" class="box-text">任意网络分帧</text>
+  <text x="155" y="234" text-anchor="middle" class="small">增量 UTF-8 · CRLF</text>
+  <path d="M255 195 H305" class="arrow"/>
+
+  <rect x="305" y="140" rx="14" width="205" height="110" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="407" y="178" text-anchor="middle" class="box-title">data event</text>
+  <text x="407" y="209" text-anchor="middle" class="box-text">多行 data · 空行分发</text>
+  <text x="407" y="234" text-anchor="middle" class="small">注释忽略 · EOF 严格校验</text>
+  <path d="M510 195 H560" class="arrow"/>
+
+  <rect x="560" y="140" rx="14" width="290" height="110" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="705" y="178" text-anchor="middle" class="box-title">文本／工具增量</text>
+  <text x="705" y="209" text-anchor="middle" class="box-text">content · tool_calls[index]</text>
+  <text x="705" y="234" text-anchor="middle" class="small">ID 与 name 冲突 · 非法字段拒绝</text>
+  <path d="M850 195 H900" class="arrow"/>
+
+  <rect x="900" y="140" rx="14" width="205" height="110" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1002" y="178" text-anchor="middle" class="box-title">[DONE] + finish</text>
+  <text x="1002" y="209" text-anchor="middle" class="box-text">文本与参数完整拼接</text>
+  <text x="1002" y="234" text-anchor="middle" class="small">length + tool → 失败关闭</text>
+  <path d="M1105 195 H1155" class="arrow"/>
+
+  <rect x="1155" y="140" rx="14" width="190" height="110" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="1250" y="178" text-anchor="middle" class="box-title">ModelResponse</text>
+  <text x="1250" y="209" text-anchor="middle" class="box-text">完整文本 · 工具 · Usage</text>
+  <text x="1250" y="234" text-anchor="middle" class="small">ModelStreamDone</text>
+
+  <rect x="80" y="330" rx="16" width="540" height="180" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="350" y="370" text-anchor="middle" class="label">仅内存：可以立即展示，不能恢复为完整历史</text>
+  <text x="350" y="412" text-anchor="middle" class="box-title">ModelTextDelta（临时事件）</text>
+  <text x="350" y="446" text-anchor="middle" class="box-text">EventDispatcher → TerminalRenderer → stdout</text>
+  <text x="350" y="478" text-anchor="middle" class="small">失败／取消不补写半截 assistant；delta 不进入 JSONL</text>
+  <path d="M680 250 V290 H350 V330" class="arrow"/>
+  <text x="625" y="283" class="small">文本片段</text>
+
+  <rect x="780" y="330" rx="16" width="540" height="180" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1050" y="370" text-anchor="middle" class="label">持久事实：完整且通过一致性校验</text>
+  <text x="1050" y="412" text-anchor="middle" class="box-title">assistant Message → ModelResponseReceived</text>
+  <text x="1050" y="446" text-anchor="middle" class="box-text">先写 JSONL，再发布完整响应事件</text>
+  <text x="1050" y="478" text-anchor="middle" class="small">sequence 可因临时事件有间隙；FORMAT_VERSION = 1</text>
+  <path d="M1250 250 V330" class="arrow"/>
+  <text x="1270" y="294" class="small">仅完整终态</text>
+
+  <rect x="475" y="600" rx="16" width="450" height="125" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+  <text x="700" y="640" text-anchor="middle" class="box-title">工具执行 Gate</text>
+  <text x="700" y="676" text-anchor="middle" class="box-text">完整响应 + [DONE] + 非 length + 已持久化</text>
+  <text x="700" y="704" text-anchor="middle" class="small">随后才进入 Registry → Schema → Approval → handler</text>
+  <path d="M1050 510 V555 H700 V600" class="arrow"/>
+
+  <rect x="55" y="790" rx="12" width="1290" height="100" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="700" y="828" text-anchor="middle" class="danger">已出现文本或工具片段后断线：不自动重试；协议错误：不冒充空流重试</text>
+  <text x="700" y="863" text-anchor="middle" class="small">显示不可撤回，但会话只接受完整事实。副作用仍以权限、执行器和崩溃恢复章节为准。</text>
+</svg>

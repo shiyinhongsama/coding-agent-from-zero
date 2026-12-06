@@ -254,7 +254,7 @@ def test_failed_append_does_not_advance_in_memory_chain(
             raise OSError("disk unavailable")
 
         monkeypatch.setattr("coding_agent.sessions.os.fsync", fail_fsync)
-        with pytest.raises(OSError, match="disk unavailable"):
+        with pytest.raises(SessionError, match="会话写盘失败"):
             writer.append_message(
                 Message(role="user", content="任务"),
                 run_id="run-1",
@@ -442,7 +442,7 @@ def test_failed_selection_append_does_not_advance_active_tree(
             raise OSError("disk unavailable")
 
         monkeypatch.setattr("coding_agent.sessions.os.fsync", fail_fsync)
-        with pytest.raises(OSError, match="disk unavailable"):
+        with pytest.raises(SessionError, match="会话写盘失败"):
             writer.select("event-3", reason="fork")
 
         assert writer.records == original_records
@@ -499,3 +499,25 @@ def test_resume_error_suggests_explicit_recovery(tmp_path: Path) -> None:
         store.resume_latest(tmp_path)
 
     assert "--recover" in str(caught.value)
+
+
+def test_append_oserror_is_session_error_and_does_not_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = store_for(tmp_path, ["session-1", "event-1", "event-2"])
+    writer = store.create(tmp_path)
+    before = writer.records
+
+    def fail_open(*args: object, **kwargs: object):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+    with pytest.raises(SessionError, match="会话写盘失败") as caught:
+        writer.append_message(
+            Message(role="user", content="not committed"),
+            run_id="run-1",
+            turn_id="turn-1",
+        )
+    assert isinstance(caught.value.__cause__, OSError)
+    assert writer.records == before
+    writer.close()

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980" viewBox="0 0 1400 980" role="img" aria-labelledby="title desc">
+  <title id="title">行式 REPL 状态机与会话切换</title>
+  <desc id="desc">REPL 从空闲进入模型、接收响应、审批和工具状态，最终进入完成、失败或取消，再回到空闲。new 和 resume 先关闭旧会话；切换失败进入无会话，可重试或退出。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .danger { font: 700 17px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #be123c; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .switch { stroke: #7c3aed; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="980" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">任务状态与会话生命周期分开管理</text>
+  <text x="60" y="92" class="subtitle">每次 Run 都回到可读输入的空闲态；每次切换都关闭旧 Writer 并重建会话内证据</text>
+
+  <rect x="70" y="155" rx="16" width="240" height="100" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="190" y="195" text-anchor="middle" class="box-title">idle</text>
+  <text x="190" y="228" text-anchor="middle" class="box-text">coding-agent&gt; 等待输入</text>
+
+  <rect x="410" y="155" rx="16" width="240" height="100" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="530" y="195" text-anchor="middle" class="box-title">model</text>
+  <text x="530" y="228" text-anchor="middle" class="box-text">waiting_model → receiving</text>
+  <path d="M310 205 H410" class="arrow"/>
+  <text x="360" y="188" text-anchor="middle" class="small">普通任务</text>
+
+  <rect x="760" y="145" rx="16" width="255" height="120" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="887" y="183" text-anchor="middle" class="box-title">approval</text>
+  <text x="887" y="216" text-anchor="middle" class="box-text">waiting_approval</text>
+  <text x="887" y="243" text-anchor="middle" class="small">y / yes 批准，其他输入拒绝</text>
+
+  <rect x="1080" y="155" rx="16" width="245" height="100" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1202" y="195" text-anchor="middle" class="box-title">tool</text>
+  <text x="1202" y="228" text-anchor="middle" class="box-text">executing_tool</text>
+  <path d="M1015 205 H1080" class="arrow"/>
+  <path d="M1202 255 V300 H530 V255" class="arrow"/>
+  <text x="865" y="324" text-anchor="middle" class="small">工具结果持久化 → 下一轮模型</text>
+  <path d="M650 175 H710 V120 H887 V145" class="arrow"/>
+  <text x="764" y="103" text-anchor="middle" class="small">需要写入或 Shell 审批</text>
+  <path d="M650 225 H1080" class="arrow dash"/>
+  <text x="855" y="251" text-anchor="middle" class="small">只读工具无需审批</text>
+
+  <rect x="270" y="410" rx="14" width="235" height="100" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="387" y="449" text-anchor="middle" class="box-title">completed</text>
+  <text x="387" y="482" text-anchor="middle" class="box-text">显示去重后的最终回答</text>
+
+  <rect x="585" y="410" rx="14" width="235" height="100" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <text x="702" y="449" text-anchor="middle" class="box-title">failed</text>
+  <text x="702" y="482" text-anchor="middle" class="box-text">有界错误摘要</text>
+
+  <rect x="900" y="410" rx="14" width="235" height="100" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="1017" y="449" text-anchor="middle" class="box-title">cancelled</text>
+  <text x="1017" y="482" text-anchor="middle" class="box-text">不写半截 assistant</text>
+
+  <path d="M530 255 V370 H387 V410" class="arrow"/>
+  <path d="M530 255 V370 H702 V410" class="arrow"/>
+  <path d="M530 255 V370 H1017 V410" class="arrow"/>
+  <path d="M387 510 V555 H190 V255" class="arrow"/>
+  <path d="M702 510 V555 H190" class="arrow"/>
+  <path d="M1017 510 V555 H190" class="arrow"/>
+  <text x="565" y="580" text-anchor="middle" class="small">终态后回到 idle；空闲 Ctrl+C 只放弃当前输入</text>
+
+  <rect x="65" y="655" rx="16" width="340" height="145" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="235" y="694" text-anchor="middle" class="box-title">/new 或 /resume</text>
+  <text x="235" y="729" text-anchor="middle" class="box-text">关闭旧 Writer → 释放 OS 锁</text>
+  <text x="235" y="758" text-anchor="middle" class="box-text">创建／恢复 Writer → 重建 Agent 与工具</text>
+  <text x="235" y="785" text-anchor="middle" class="small">CommandJournal 与读取授权不跨会话</text>
+  <path d="M190 255 V620 H235 V655" class="switch"/>
+
+  <rect x="535" y="655" rx="16" width="300" height="145" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+  <text x="685" y="694" text-anchor="middle" class="box-title">no_session</text>
+  <text x="685" y="729" text-anchor="middle" class="box-text">切换失败：不保留半初始化状态</text>
+  <text x="685" y="758" text-anchor="middle" class="small">可再次 /new、/resume 或 /exit</text>
+  <text x="685" y="785" text-anchor="middle" class="small">普通任务只提示，不调用旧 Agent</text>
+  <path d="M405 727 H535" class="switch"/>
+  <text x="470" y="710" text-anchor="middle" class="danger">失败</text>
+  <path d="M535 675 H450 V610 H190 V255" class="switch"/>
+  <text x="438" y="596" text-anchor="middle" class="small">成功 → idle</text>
+  <path d="M685 655 V605 H960 V690 H835" class="switch dash"/>
+  <text x="963" y="632" text-anchor="middle" class="small">重试切换</text>
+
+  <rect x="970" y="655" rx="16" width="360" height="145" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+  <text x="1150" y="694" text-anchor="middle" class="box-title">/exit 或 Ctrl+D</text>
+  <text x="1150" y="729" text-anchor="middle" class="box-text">退出循环，finally 关闭活动 Writer</text>
+  <text x="1150" y="758" text-anchor="middle" class="small">/status 查看状态 · /help 查看五命令</text>
+  <text x="1150" y="785" text-anchor="middle" class="small">完整 TTY 才进入；脚本继续使用 --prompt</text>
+  <path d="M310 230 H350 V855 H1150 V800" class="switch"/>
+  <path d="M685 800 V855 H1110" class="switch"/>
+
+  <rect x="65" y="895" rx="12" width="1265" height="55" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="697" y="929" text-anchor="middle" class="small">本章没有全屏 TUI、运行中 steer、后台任务、上下文压缩或运行时模型切换。</text>
+</svg>

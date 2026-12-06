@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import sys
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any, Self
@@ -1194,3 +1195,207 @@ def test_recover_is_mutually_exclusive_with_other_session_options(
 
     assert caught.value.code == 2
     assert "not allowed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("stdin_tty", "stdout_tty", "stderr_tty"),
+    [
+        (False, True, True),
+        (True, False, True),
+        (True, True, False),
+        (False, False, False),
+    ],
+)
+def test_no_prompt_requires_all_terminal_streams(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stdin_tty: bool,
+    stdout_tty: bool,
+    stderr_tty: bool,
+) -> None:
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: stdin_tty)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: stdout_tty)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: stderr_tty)
+
+    assert cli.main([]) == 2
+    assert "--prompt" in capsys.readouterr().err
+
+
+def test_full_tty_without_prompt_dispatches_to_repl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        monkeypatch.setattr(stream, "isatty", lambda: True)
+    calls = []
+
+    async def repl(args):
+        calls.append(args)
+        return 0
+
+    monkeypatch.setattr(cli, "_run_repl", repl)
+    assert cli.main([]) == 0
+    assert len(calls) == 1
+    assert calls[0].prompt is None
+
+
+def test_prompt_uses_single_mode_even_on_full_tty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        monkeypatch.setattr(stream, "isatty", lambda: True)
+    single_calls = []
+    repl_calls = []
+
+    async def single(args):
+        single_calls.append(args.prompt)
+        return 0
+
+    async def repl(args):
+        repl_calls.append(args)
+        return 0
+
+    monkeypatch.setattr(cli, "_run_single", single)
+    monkeypatch.setattr(cli, "_run_repl", repl)
+    assert cli.main(["--prompt", "/help"]) == 0
+    assert single_calls == ["/help"]
+    assert repl_calls == []
+
+
+def test_repl_factory_rebuilds_session_components_and_reuses_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from coding_agent.events import EventDispatcher
+    from coding_agent.sessions import JsonlSessionStore
+
+    set_model_environment(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    client = ClosableClient()
+    client_calls = []
+
+    def make_client(**kwargs):
+        client_calls.append(kwargs)
+        return client
+
+    monkeypatch.setattr(cli.httpx, "AsyncClient", make_client)
+    shared_model = FinalModel()
+    model_calls = []
+
+    def make_model(*, client):
+        model_calls.append(client)
+        return shared_model
+
+    monkeypatch.setattr(cli, "OpenAICompatibleModel", make_model)
+
+    workspaces = []
+    real_workspace = cli.Workspace
+
+    def make_workspace(root):
+        workspace = real_workspace(root)
+        workspaces.append(workspace)
+        return workspace
+
+    monkeypatch.setattr(cli, "Workspace", make_workspace)
+    executors = []
+    real_create_executor = cli.create_executor
+
+    def recording_executor(**kwargs):
+        executor = real_create_executor(**kwargs)
+        executors.append(executor)
+        return executor
+
+    monkeypatch.setattr(cli, "create_executor", recording_executor)
+    registries = []
+    real_build_tools = cli.build_tools
+
+    def recording_build_tools(**kwargs):
+        registry = real_build_tools(**kwargs)
+        registries.append(registry)
+        return registry
+
+    monkeypatch.setattr(cli, "build_tools", recording_build_tools)
+    approvals = []
+    real_approval_service = cli.ApprovalService
+
+    def recording_approvals(*args, **kwargs):
+        service = real_approval_service(*args, **kwargs)
+        approvals.append(service)
+        return service
+
+    monkeypatch.setattr(cli, "ApprovalService", recording_approvals)
+    journals = []
+    real_journal = cli.CommandJournal
+
+    def recording_journal():
+        journal = real_journal()
+        journals.append(journal)
+        return journal
+
+    monkeypatch.setattr(cli, "CommandJournal", recording_journal)
+    finishes = []
+    real_finish = cli.FinishTool
+
+    def recording_finish(**kwargs):
+        finish = real_finish(**kwargs)
+        finishes.append(finish)
+        return finish
+
+    monkeypatch.setattr(cli, "FinishTool", recording_finish)
+
+    agents = []
+    agent_writers = []
+
+    class RecordingAgent:
+        def __init__(self, *, model, tools, environment, config, events, session):
+            self.model = model
+            self.tools = tools
+            self.environment = environment
+            self.config = config
+            self.events = events
+            self.session = session
+            agents.append(self)
+            agent_writers.append(session)
+
+    monkeypatch.setattr(cli, "Agent", RecordingAgent)
+    factory_calls = []
+
+    class FakeTerminal:
+        def __init__(self, **kwargs):
+            self.factory = kwargs["agent_factory"]
+
+        async def run(self, initial):
+            second = JsonlSessionStore(user_data_dir()).create(tmp_path)
+            with initial, second:
+                for writer in (initial, second):
+                    events = EventDispatcher()
+                    approval = cli.TerminalApprovalHandler()
+                    factory_calls.append((writer, events, approval))
+                    self.factory(writer, events, approval)
+            return 0
+
+    monkeypatch.setattr(cli, "Terminal", FakeTerminal)
+    args = cli.build_parser().parse_args([])
+    assert asyncio.run(cli._run_repl(args)) == 0
+
+    assert len(client_calls) == 1
+    assert client.closed is True
+    assert model_calls == [client]
+    assert len(factory_calls) == 2
+    assert len(agents) == 2
+    assert all(agent.model is shared_model for agent in agents)
+    assert len(workspaces) == 3
+    assert workspaces[-1] is not workspaces[-2]
+    for values in (executors, registries, approvals, journals, finishes, agents):
+        assert len(values) == 2
+        assert values[0] is not values[1]
+    assert factory_calls[0][1] is not factory_calls[1][1]
+    assert factory_calls[0][2] is not factory_calls[1][2]
+    assert agent_writers[0] is factory_calls[0][0]
+    assert agent_writers[1] is factory_calls[1][0]
+    assert agents[0].session is not factory_calls[1][0]
+
+
+def test_help_mentions_repl_conditions_and_command_help() -> None:
+    help_text = cli.build_parser().format_help()
+
+    assert "stdin/stdout/stderr" in help_text
+    assert "/help" in help_text

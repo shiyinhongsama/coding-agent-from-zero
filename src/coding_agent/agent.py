@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from coding_agent.errors import (
     ConsecutiveErrorLimitExceeded,
+    ModelResponseError,
     StepLimitExceeded,
     TimeLimitExceeded,
 )
@@ -14,6 +15,7 @@ from coding_agent.events import (
     AgentEvent,
     EventDispatcher,
     ModelResponseReceived,
+    ModelTextDelta,
     PermissionChecked,
     RunCancelled,
     RunCompleted,
@@ -23,8 +25,13 @@ from coding_agent.events import (
     ToolCallStarted,
     ToolResultReceived,
 )
-from coding_agent.messages import Message, ModelRequest
-from coding_agent.model import Model
+from coding_agent.messages import Message, ModelRequest, ModelResponse
+from coding_agent.model import (
+    Model,
+    ModelStreamDone,
+    ModelStreamText,
+    StreamingModel,
+)
 from coding_agent.permissions import PermissionAudit
 from coding_agent.sessions import SessionSink
 from coding_agent.tools import ToolContext, ToolRegistry, ToolResult
@@ -97,7 +104,7 @@ class Agent:
         self._id_factory = id_factory
         self._session = session
 
-    async def run(self, task: str) -> AgentResult:
+    async def run(self, task: str, *, stream: bool = False) -> AgentResult:
         if not task.strip():
             raise ValueError("task 不能为空")
         run_id = self._id_factory()
@@ -120,6 +127,10 @@ class Agent:
             except BaseException:
                 publication_failed = True
                 raise
+
+        def publish_temporary(event: AgentEvent) -> None:
+            if self._events is not None:
+                self._events.emit(event)
 
         active_step: int | None = None
         try:
@@ -175,14 +186,45 @@ class Agent:
                         step=active_step,
                     )
                 )
-                response = await self._model.complete(
-                    ModelRequest(
-                        messages=tuple(messages),
-                        model=self._config.model,
-                        max_tokens=self._config.max_tokens,
-                        tools=self._tools.definitions,
-                    )
+                model_request = ModelRequest(
+                    messages=tuple(messages),
+                    model=self._config.model,
+                    max_tokens=self._config.max_tokens,
+                    tools=self._tools.definitions,
                 )
+                response: ModelResponse | None = None
+                if stream and isinstance(self._model, StreamingModel):
+                    fragments: list[str] = []
+                    done = False
+                    async for item in self._model.stream(model_request):
+                        if done:
+                            raise ModelResponseError("最终流事件后仍有模型输出")
+                        if isinstance(item, ModelStreamText):
+                            fragments.append(item.text)
+                            publish_temporary(
+                                ModelTextDelta(
+                                    run_id=run_id,
+                                    turn_id=turn_id,
+                                    sequence=next_sequence(),
+                                    step=active_step,
+                                    text=item.text,
+                                )
+                            )
+                            continue
+                        if not isinstance(item, ModelStreamDone):
+                            raise ModelResponseError("未知模型流事件")
+                        response = item.response
+                        done = True
+                    if response is None:
+                        raise ModelResponseError("模型流缺少最终响应")
+                    if "".join(fragments) != response.content:
+                        raise ModelResponseError("流式文本与最终响应不一致")
+                    if response.stop_reason == "length" and response.tool_calls:
+                        raise ModelResponseError(
+                            "工具调用在 length 停止原因下可能已截断"
+                        )
+                else:
+                    response = await self._model.complete(model_request)
                 steps += 1
                 append_message(
                     Message(

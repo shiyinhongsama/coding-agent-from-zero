@@ -6,7 +6,11 @@ import httpx
 import pytest
 
 from coding_agent.messages import Message, ModelRequest
-from coding_agent.model import OpenAICompatibleModel
+from coding_agent.model import (
+    ModelStreamDone,
+    ModelStreamText,
+    OpenAICompatibleModel,
+)
 from coding_agent.permissions import ToolAccess
 from coding_agent.tools import ToolDefinition
 
@@ -84,6 +88,73 @@ def test_live_model_returns_normalized_tool_call_without_execution() -> None:
         )
     )
 
+    assert len(response.tool_calls) == 1
+    call = response.tool_calls[0]
+    assert call.id
+    assert call.name == "shell"
+    arguments = json.loads(call.arguments)
+    assert set(arguments) == {"command"}
+    assert isinstance(arguments["command"], str)
+    assert arguments["command"].strip()
+
+
+async def _stream(request_messages: tuple[Message, ...], **overrides: object):
+    api_key, base_url, model_name = _live_settings()
+    request = ModelRequest(
+        messages=request_messages,
+        model=model_name,
+        max_tokens=256,
+        **overrides,
+    )
+    async with httpx.AsyncClient(
+        base_url=base_url,
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=60.0,
+    ) as client:
+        model = OpenAICompatibleModel(client=client, max_retries=1)
+        return [event async for event in model.stream(request)]
+
+
+def test_live_stream_returns_incremental_text_and_matching_done() -> None:
+    events = asyncio.run(
+        _stream((Message(role="user", content="Reply with a short greeting."),))
+    )
+    assert isinstance(events[-1], ModelStreamDone)
+    fragments = [event.text for event in events if isinstance(event, ModelStreamText)]
+    assert fragments
+    assert "".join(fragments) == events[-1].response.content
+    assert events[-1].response.content.strip()
+
+
+def test_live_stream_returns_tool_call_without_execution() -> None:
+    shell = ToolDefinition(
+        name="shell",
+        description="Execute one shell command in the current workspace.",
+        parameters={
+            "type": "object",
+            "properties": {"command": {"type": "string", "minLength": 1}},
+            "required": ["command"],
+            "additionalProperties": False,
+        },
+        access=ToolAccess.SHELL,
+    )
+    events = asyncio.run(
+        _stream(
+            (
+                Message(
+                    role="user",
+                    content=(
+                        "Call the shell tool exactly once with a harmless read-only "
+                        "command that prints the current working directory. "
+                        "Do not answer with plain text."
+                    ),
+                ),
+            ),
+            tools=(shell,),
+        )
+    )
+    assert isinstance(events[-1], ModelStreamDone)
+    response = events[-1].response
     assert len(response.tool_calls) == 1
     call = response.tool_calls[0]
     assert call.id

@@ -50,6 +50,10 @@
 - [第 15 章：Executor 抽象与 Docker 隔离](core/15-executor-docker-isolation.md)
 - [第 16 章：崩溃恢复与副作用不重放](core/16-crash-recovery.md)
 
+### 第四部分：成为日常工具（M4）
+
+- [第 17 章：流式交互终端](reliability/17-streaming-terminal.md)
+
 ## 本地阅读
 
 ```bash

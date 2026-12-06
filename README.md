@@ -6,7 +6,11 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中（第 1–16 章已发布，Windows CI 回归修复已验证）**。当前包括：
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中；第 17 章已在本机实现，M4 尚未验收**。第 1–16 章已发布，第 17 章尚未提交或发布。当前新增真实 Chat Completions SSE、严格 Tool Calling 累积、仅内存的 `ModelTextDelta`、完整响应后的工具执行 Gate、首输出后不重试，以及五命令行式 REPL；单次 `complete()`、持久会话和权限边界保持不变。
+
+第 17 章本机验证：默认全量收集 505 项，**494 项通过、11 项跳过**；离线全量 **494 项通过、5 项跳过、6 项取消选择**。Ruff、85 个文件格式检查、模块入口、本地书籍构建、M4 导航和四份 SVG 解析通过；console 入口仍受既有 `.pth` GBK 解码错误阻断。真实流式模型、真实 REPL 人工 dogfooding、CI 和 Pages 未验证，M3／M4 均未因此自动验收。
+
+此前能力与历史验证包括：
 
 - 版本化 JSONL 会话：首行格式版本、唯一事件 ID、UTC 时间戳；旧线性 parent 链无需迁移
 - 同一 JSONL 内由 `SessionTree` 构建内容树，维护活动节点、内容叶、活动路径和消息投影，旁支不进入模型上下文
@@ -99,8 +103,9 @@
 14. [统一权限、审批与工作区信任](book/core/14-permissions-and-trust.md)
 15. [Executor 抽象与 Docker 隔离](book/core/15-executor-docker-isolation.md)
 16. [崩溃恢复与副作用不重放](book/core/16-crash-recovery.md)
+17. [流式交互终端](book/reliability/17-streaming-terminal.md)
 
-第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章已随提交 `1117071` 发布；发布后发现的 Windows 重复进程等待已由修复提交 `c7db88c` 解决，CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Publish book 运行 `47629890700` 的构建与部署成功。真实 dogfooding 未验证，M3 未验收。
+第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章已随提交 `1117071` 发布；发布后发现的 Windows 重复进程等待已由修复提交 `c7db88c` 解决，CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Publish book 运行 `47629890700` 的构建与部署成功。真实 dogfooding 未验证，M3 未验收。第 17 章已在本机实现，尚未提交或发布。
 
 ## 本地阅读
 
@@ -177,7 +182,27 @@ command = "git reset --hard"
 
 未传 `--trust-workspace` 时不会解析或读取该项目文件；信任不持久化，也不跨进程、恢复、fork 或 switch 传播。所有匹配规则按 `deny > ask > allow` 决策，与书写顺序无关。只有 stdin 和 stderr 都是 TTY 时才安装终端审批；非交互 ask 返回 `approval_unavailable`，不会默认批准。审批提示只写 stderr，成功 stdout 仍只有最终回答。
 
-每次调用默认创建新会话。`--resume`、`--fork`、`--switch` 与 `--recover` 互斥：
+## 运行交互终端
+
+不传 `--prompt` 时进入流式行式 REPL。该模式要求 **stdin、stdout、stderr 全部为 TTY**；脚本、管道与自动化任务继续显式使用 `--prompt`，不会意外等待人工输入：
+
+```bash
+uv run coding-agent
+```
+
+REPL 提供五个命令：
+
+- `/help`：显示命令帮助。
+- `/status`：显示模型、权限、执行器、Workspace、会话 ID 和状态。
+- `/new`：关闭当前会话并创建新会话。
+- `/resume`：关闭当前会话并恢复当前 Workspace 最近正常完成的会话。
+- `/exit`：退出并关闭活动会话；Ctrl+D 也可退出。
+
+默认 `supervised` 下，写入和 Shell 仍逐次审批；在审批提示输入 `y` 或 `yes` 批准，其他输入拒绝。`/new` 与 `/resume` 会重建 Workspace、Executor、ToolRegistry、ApprovalService、CommandJournal 和 FinishTool，旧会话的读取授权与验证证据不能复用。切换失败进入无会话状态，可重新切换或退出。
+
+REPL stdout 是包含提示词、流式文本、工具摘要和运行状态的人类界面，**不是 `stream-json`**。单次 `--prompt` 仍走 `complete()`，其成功 stdout 只有最终回答，单次审批与恢复诊断写 stderr。
+
+每次调用默认创建新会话。`--resume`、`--fork`、`--switch` 与 `--recover` 互斥，既可作为 REPL 初始入口，也可用于单次模式：
 
 ```bash
 # 恢复当前工作区最近修改且正常完成的活动路径。
