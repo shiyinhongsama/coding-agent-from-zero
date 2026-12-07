@@ -385,14 +385,16 @@ uv run coding-agent --prompt "继续当前任务" --context-window-tokens 128000
 
 ### 9.2 实际检查点
 
-本章实现、专项测试、本机全量回归和书籍构建已完成；尚未提交或推送，真实模型、supervised dogfooding、CI 和 Pages 不记为通过。
+本章实现、专项测试、本机全量回归、书籍构建与线上发布已完成，实现提交为 `36a364a`；真实模型和 supervised dogfooding 仍不记为通过。
 
 - 默认全量收集 544 项，**532 项通过、12 项跳过**；离线全量为 **532 项通过、5 项跳过、7 项取消选择**。默认跳过包括 5 项 Windows 符号链接权限、5 项 live 和 2 项 Docker；离线取消选择为 5 项 live 与 2 项 Docker。
 - 综合 Bug 修复与恢复场景 3 项通过；真实模型文件默认 5 项全部跳过。专项集合存在重叠，不相加为全量总数。
 - 全仓 Ruff 检查通过；格式化变更 1 个文件后，92 个文件格式检查通过。
-- `uv run coding-agent --help` 与 `uv run python -m coding_agent --help` 均被本机既有 `.pth` GBK 解码错误阻断。隔离模块入口帮助成功，包含 `--context-window-tokens`，不包含 `/compact` 或 Token `/status` 承诺；console 入口仍未验证。
+- `uv run coding-agent --help` 与 `uv run python -m coding_agent --help` 均被本机既有 `.pth` GBK 解码错误阻断。隔离模块入口帮助成功，包含 `--context-window-tokens`，不包含 `/compact` 或 Token `/status` 承诺；本机 console 入口仍未验证。
 - 隔离书籍入口构建报告 `No issues found`。第 18 章 HTML、M4 导航和第 19 章无空链接已核对，源目录与 `site/` 中两张 SVG 共四份均通过 XML 解析。
+- CI 运行 `47869761042` 的 Ubuntu 与 Windows 作业全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 真实 Docker 集成测试成功。Publish book 运行 `47869761239` 的构建与 Pages 部署成功。
+- 线上第 18 章正文、路线页章节链接和两张 SVG 已核对，第 19 章没有空链接，线上 SVG 均通过 XML 解析。
 - 当前进程和用户级环境均未配置受控模型凭据，真实模型阈值压缩与低风险 supervised dogfooding 未运行；真实服务商上下文溢出也未验证，普通 400 不作为溢出证据。
-- 本章 CI、Publish book 和线上 Pages 未验证；本章完成不自动代表 M4 验收，第 19 章模型目录、运行时切换和后续手动压缩 UI 仍是独立工作。
+- 本章完成不自动代表 M4 验收，第 19 章模型目录、运行时切换和后续手动压缩 UI 仍是独立工作。
 
 下一章处理模型能力、运行时切换与适配器边界。届时可以让模型目录提供窗口等能力元数据，但仍不能把供应商字段扩散进 Core，也不能绕过本章的原始事实与恢复约束。

@@ -1,7 +1,7 @@
 # 从 0 构建编码智能体：书籍章节路线设计
 
 - 日期：2026-11-29
-- 状态：第 1–17 章已发布，第 17 章实现提交 `b99b33e` 已完成双平台 CI 与 Pages 验证；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行
+- 状态：第 1–18 章已发布，第 18 章实现提交 `36a364a` 已完成双平台 CI、Ubuntu Docker 集成与 Pages 验证；M1 已验收，M2 核心离线综合场景已验收，M3 正在进行，M4 尚未验收
 - 适用范围：第 4 章起的正文目录、里程碑验收与附录规划
 - 上游设计：[开源书籍与长期个人 Agent 设计](2026-11-29-coding-agent-book-design.md)
 
@@ -285,7 +285,7 @@
 - dogfooding 暴露出更高优先级的可靠性问题。
 - 外部协议或依赖发生变化，需要增加适配或迁移内容。
 
-**第 18 章实施记录（2026-12-07，已实现并完成本机核对，尚未发布）**：本章采用显式 `ContextBudget`、完整请求本地估算和 Usage origins 前缀校准，新增只追加 `CompactionRecorded`／`compaction` 事实与派生 `ModelView`。原始 JSONL 和 messages 不被摘要替换；当前用户消息原样保留，切点不得切断完整工具交换，多次压缩只消费当前视图并单调缩小。内部摘要使用独立 `complete()`、`tools=()` 和输出预算，空、`length`、ToolCall、超预算、收益不足、取消或写盘失败均不生效。模型适配器只把已识别的 400／413 上下文溢出分类为 `ContextOverflowError`，普通 400 不触发压缩；每次任务模型调用最多压缩一次、溢出重试一次，流式首文本发布后不重试。设计规格为 `docs/superpowers/specs/2026-12-06-chapter-18-token-budget-context-compaction-design.md`，实施计划为 `docs/superpowers/plans/2026-12-07-chapter-18-token-budget-context-compaction.md`。默认全量收集 544 项，532 项通过、12 项跳过；离线全量 532 项通过、5 项跳过、7 项取消选择。全仓 Ruff、92 个文件格式检查、书籍构建、本章 HTML、M4 导航和四份 SVG 解析通过；两个普通 uv 入口仍被既有 `.pth` GBK 问题阻断，隔离模块入口帮助成功。真实模型、supervised dogfooding、真实服务商上下文溢出、CI 与 Pages 未验证，尚未提交或推送。本章没有 `/compact`、Token `/status`、层级摘要或模型目录，M4 不自动验收。
+**第 18 章实施与发布记录（2026-12-07，已发布）**：本章采用显式 `ContextBudget`、完整请求本地估算和 Usage origins 前缀校准，新增只追加 `CompactionRecorded`／`compaction` 事实与派生 `ModelView`。原始 JSONL 和 messages 不被摘要替换；当前用户消息原样保留，切点不得切断完整工具交换，多次压缩只消费当前视图并单调缩小。内部摘要使用独立 `complete()`、`tools=()` 和输出预算，空、`length`、ToolCall、超预算、收益不足、取消或写盘失败均不生效。模型适配器只把已识别的 400／413 上下文溢出分类为 `ContextOverflowError`，普通 400 不触发压缩；每次任务模型调用最多压缩一次、溢出重试一次，流式首文本发布后不重试。设计规格为 `docs/superpowers/specs/2026-12-06-chapter-18-token-budget-context-compaction-design.md`，实施计划为 `docs/superpowers/plans/2026-12-07-chapter-18-token-budget-context-compaction.md`。默认全量收集 544 项，532 项通过、12 项跳过；离线全量 532 项通过、5 项跳过、7 项取消选择。全仓 Ruff、92 个文件格式检查、书籍构建、本章 HTML、M4 导航和四份 SVG 解析通过；两个普通 uv 入口仍被既有 `.pth` GBK 问题阻断，隔离模块入口帮助成功。实现提交 `36a364a` 的 CI 运行 `47869761042` 已在 Ubuntu 和 Windows 全部通过，包括两个 CLI 入口、Ruff、离线测试和书籍构建；Ubuntu 真实 Docker 集成测试成功。Publish book 运行 `47869761239` 的构建与 Pages 部署成功，线上正文、路线页和两张 SVG 已核对，线上 SVG 均通过 XML 解析。真实模型、supervised dogfooding 和真实服务商上下文溢出仍未验证。本章没有 `/compact`、Token `/status`、层级摘要或模型目录，M4 不自动验收。
 
 调整时必须保持：
 

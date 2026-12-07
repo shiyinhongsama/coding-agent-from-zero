@@ -1,7 +1,7 @@
 # 第 18 章：Token 预算与上下文压缩设计
 
 - 日期：2026-12-06
-- 状态：已实现并完成本机离线全量与书籍验证；真实模型、dogfooding、CI 与 Pages 未验证；尚未发布
+- 状态：已实现并随提交 `36a364a` 发布；双平台 CI、Ubuntu Docker 集成与 Pages 已验证；真实模型、supervised dogfooding 和真实服务商上下文溢出未验证
 - 基线：`3bd78c0`，第 1–17 章已发布，第 17 章双平台 CI 与 Pages 已验证
 - 适用范围：M4 第二章；为现有 Agent Loop 增加显式 Token 预算、单轮结构化压缩和有限溢出恢复
 
