@@ -297,3 +297,73 @@ def test_interrupted_content_requires_run_envelope(kind: str, field: str) -> Non
 
     with pytest.raises(SessionFormatError, match="run_id 和 turn_id"):
         SessionTree([header(), invalid])
+
+
+def compaction(
+    event_id: str,
+    parent_id: str,
+    *,
+    first_kept: str,
+    summary: str = "旧上下文摘要",
+) -> SessionRecord:
+    from coding_agent.events import CompactionRecorded
+    from coding_agent.session_records import event_to_payload
+
+    kind, payload = event_to_payload(
+        CompactionRecorded(
+            run_id="run-1",
+            turn_id="turn-1",
+            sequence=20,
+            step=1,
+            summary=summary,
+            first_kept_message_event_id=first_kept,
+            reason="threshold",
+            estimated_before=1000,
+            estimated_after=300,
+        )
+    )
+    return record(event_id, parent_id, kind, payload)
+
+
+def test_tree_projects_compaction_without_changing_raw_messages() -> None:
+    tree = SessionTree(
+        [
+            header(),
+            user("old", "header"),
+            user("current", "old"),
+            compaction("compact-1", "current", first_kept="current"),
+        ]
+    )
+    assert [message.content for message in tree.messages] == ["old", "current"]
+    view = tree.model_view()
+    assert view.compaction_event_id == "compact-1"
+    assert view.origins == ("compaction:compact-1", "current")
+
+
+def test_second_compaction_cannot_resurrect_covered_messages() -> None:
+    records = [
+        header(),
+        user("old", "header"),
+        user("middle", "old"),
+        user("current", "middle"),
+        compaction("compact-1", "current", first_kept="middle"),
+        compaction("bad", "compact-1", first_kept="old"),
+    ]
+    with pytest.raises(SessionFormatError, match="当前模型视图"):
+        SessionTree(records)
+
+
+def test_fork_before_compaction_does_not_reuse_other_branch_summary() -> None:
+    tree = SessionTree(
+        [
+            header(),
+            user("old", "header"),
+            user("current", "old"),
+            compaction("compact-1", "current", first_kept="current"),
+            selection("fork-old", "compact-1", "old"),
+            user("new", "old"),
+        ]
+    )
+    assert tree.model_view().compaction_event_id is None
+    assert tree.model_view().origins == ("old", "new")
+    assert [message.content for message in tree.messages] == ["old", "new"]

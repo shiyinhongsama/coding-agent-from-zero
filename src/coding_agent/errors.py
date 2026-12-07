@@ -2,6 +2,10 @@ class AgentError(Exception):
     """Base class for expected, user-facing failures."""
 
 
+class CompactionError(AgentError):
+    """Context compaction cannot produce a safe, useful model view."""
+
+
 class SessionError(AgentError):
     """Base class for expected session storage and recovery failures."""
 
@@ -36,6 +40,10 @@ class ModelAuthenticationError(ModelError):
 
 class ModelRequestError(ModelError):
     """The provider rejected a non-retryable request."""
+
+
+class ContextOverflowError(ModelRequestError):
+    """The provider explicitly rejected the request for context length."""
 
 
 class ModelResponseError(ModelError):

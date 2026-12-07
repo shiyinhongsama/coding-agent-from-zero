@@ -5,6 +5,7 @@ import pytest
 
 from coding_agent.events import (
     AgentEvent,
+    CompactionRecorded,
     ModelResponseReceived,
     RunCancelled,
     RunCompleted,
@@ -279,3 +280,37 @@ def test_invalid_interrupted_events_fail_closed(
 
     with pytest.raises(SessionFormatError, match=kind):
         event_from_record(record(kind, payload))
+
+
+def test_compaction_record_round_trip() -> None:
+    event = CompactionRecorded(
+        run_id="run-test",
+        turn_id="turn-test",
+        sequence=3,
+        step=1,
+        summary="目标：修复 divide；已完成：读取源码",
+        first_kept_message_event_id="user-current",
+        reason="threshold",
+        estimated_before=2000,
+        estimated_after=700,
+        summary_usage=Usage(prompt_tokens=900, completion_tokens=100),
+    )
+    kind, payload = event_to_payload(event)
+    stored = record(kind=kind, payload=payload)
+    assert kind == "compaction"
+    assert event_from_record(stored) == event
+
+
+def test_compaction_rejects_non_shrinking_estimates() -> None:
+    with pytest.raises(ValueError, match="estimated_after"):
+        CompactionRecorded(
+            run_id="run-1",
+            turn_id="turn-1",
+            sequence=3,
+            step=1,
+            summary="摘要",
+            first_kept_message_event_id="message-1",
+            reason="threshold",
+            estimated_before=100,
+            estimated_after=100,
+        )

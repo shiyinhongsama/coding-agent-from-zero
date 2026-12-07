@@ -2,16 +2,23 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from coding_agent.context_budget import ModelView, compact_view
 from coding_agent.errors import (
     SessionFormatError,
     SessionNotFoundError,
     SessionRecoveryError,
 )
+from coding_agent.events import CompactionRecorded
 from coding_agent.messages import Message
-from coding_agent.session_records import SessionRecord, decode_message
+from coding_agent.session_records import (
+    SessionRecord,
+    decode_message,
+    event_from_record,
+)
 
 _CONTENT_KINDS = {
     "message",
+    "compaction",
     "run_started",
     "step_started",
     "model_response_received",
@@ -38,6 +45,7 @@ class SessionTree:
         self._active_event_id: str | None = None
         self._active_path: tuple[SessionRecord, ...] = ()
         self._messages: tuple[Message, ...] = ()
+        self._model_view = ModelView()
         self._run_reset_index: int | None = None
         for record in records:
             self.validate_append(record)
@@ -56,6 +64,9 @@ class SessionTree:
     @property
     def messages(self) -> tuple[Message, ...]:
         return self._messages
+
+    def model_view(self) -> ModelView:
+        return self._model_view
 
     @property
     def run_reset_index(self) -> int | None:
@@ -120,11 +131,7 @@ class SessionTree:
                 raise SessionFormatError("branch_selected 目标 ID 无效")
             self._active_event_id = target_id
             self._active_path = self.path_to(target_id)
-            self._messages = tuple(
-                decode_message(item.payload)
-                for item in self._active_path
-                if item.kind == "message"
-            )
+            self._rebuild_projection()
             self._run_reset_index = len(self._active_path)
             return
 
@@ -134,8 +141,7 @@ class SessionTree:
         self._children.setdefault(record.parent_id, []).append(record.event_id)
         self._active_event_id = record.event_id
         self._active_path += (record,)
-        if record.kind == "message":
-            self._messages += (decode_message(record.payload),)
+        self._append_projection(record)
 
     def _validate_record(self, record: SessionRecord) -> None:
         if record.event_id in self._seen_ids:
@@ -168,6 +174,44 @@ class SessionTree:
             raise SessionFormatError("内容记录必须包含 run_id 和 turn_id")
         if record.kind == "message":
             decode_message(record.payload)
+        elif record.kind == "compaction":
+            self._validate_compaction(record)
+
+    def _validate_compaction(self, record: SessionRecord) -> None:
+        event = event_from_record(record)
+        if not isinstance(event, CompactionRecorded):
+            raise SessionFormatError("compaction 记录解码失败")
+        try:
+            compact_view(
+                self._model_view,
+                summary=event.summary,
+                first_kept_message_event_id=event.first_kept_message_event_id,
+                compaction_event_id=record.event_id,
+            )
+        except ValueError as exc:
+            raise SessionFormatError(f"压缩记录切点无效: {exc}") from exc
+
+    def _append_projection(self, record: SessionRecord) -> None:
+        if record.kind == "message":
+            message = decode_message(record.payload)
+            self._messages += (message,)
+            self._model_view = self._model_view.append(message, record.event_id)
+        elif record.kind == "compaction":
+            event = event_from_record(record)
+            if not isinstance(event, CompactionRecorded):
+                raise SessionFormatError("compaction 记录解码失败")
+            self._model_view = compact_view(
+                self._model_view,
+                summary=event.summary,
+                first_kept_message_event_id=event.first_kept_message_event_id,
+                compaction_event_id=record.event_id,
+            )
+
+    def _rebuild_projection(self) -> None:
+        self._messages = ()
+        self._model_view = ModelView()
+        for item in self._active_path:
+            self._append_projection(item)
 
     def _validate_selection(self, record: SessionRecord) -> None:
         if record.run_id is not None or record.turn_id is not None:

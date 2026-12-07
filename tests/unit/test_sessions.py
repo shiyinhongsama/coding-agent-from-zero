@@ -12,7 +12,13 @@ from coding_agent.errors import (
     SessionNotFoundError,
     SessionRecoveryError,
 )
-from coding_agent.events import RunCancelled, RunCompleted, RunFailed, RunStarted
+from coding_agent.events import (
+    CompactionRecorded,
+    RunCancelled,
+    RunCompleted,
+    RunFailed,
+    RunStarted,
+)
 from coding_agent.messages import Message
 from coding_agent.session_lock import SessionLock
 from coding_agent.sessions import JsonlSessionStore, SessionWriter, user_data_dir
@@ -521,3 +527,52 @@ def test_append_oserror_is_session_error_and_does_not_commit(
     assert isinstance(caught.value.__cause__, OSError)
     assert writer.records == before
     writer.close()
+
+
+def test_compaction_appends_jsonl_without_rewriting_existing_bytes(
+    tmp_path: Path,
+) -> None:
+    store = store_for(
+        tmp_path,
+        [
+            "session-1",
+            "event-header",
+            "event-user-old",
+            "event-user-current",
+            "event-compact",
+        ],
+    )
+    with store.create(tmp_path) as writer:
+        writer.append_message(
+            Message(role="user", content="旧任务"), run_id="run-1", turn_id="turn-1"
+        )
+        writer.append_message(
+            Message(role="user", content="当前任务"), run_id="run-1", turn_id="turn-1"
+        )
+        before = writer.path.read_bytes()
+        writer.append_event(
+            CompactionRecorded(
+                run_id="run-1",
+                turn_id="turn-1",
+                sequence=1,
+                step=1,
+                summary="旧任务摘要",
+                first_kept_message_event_id="event-user-current",
+                reason="threshold",
+                estimated_before=1000,
+                estimated_after=300,
+            )
+        )
+        after = writer.path.read_bytes()
+        assert after.startswith(before)
+        appended = after[len(before) :]
+        assert appended.count(b"\n") == 1
+        assert b'"kind":"compaction"' in appended
+        assert [message.content for message in writer.messages] == [
+            "旧任务",
+            "当前任务",
+        ]
+        assert writer.model_view().origins == (
+            "compaction:event-compact",
+            "event-user-current",
+        )

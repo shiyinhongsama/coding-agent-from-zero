@@ -6,9 +6,11 @@
 
 ## 当前状态
 
-项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中；第 1–17 章已发布，M4 尚未验收**。第 17 章已随提交 `b99b33e` 发布。当前新增真实 Chat Completions SSE、严格 Tool Calling 累积、仅内存的 `ModelTextDelta`、完整响应后的工具执行 Gate、首输出后不重试，以及五命令行式 REPL；单次 `complete()`、持久会话和权限边界保持不变。
+项目处于 **M1 已验收，M2 核心离线综合场景已验收，M3 进行中；第 1–17 章已发布，第 18 章已实现并完成本机核对，尚未发布，M4 尚未验收**。当前新增可选 `ContextBudget`、完整请求本地估算、Usage 前缀校准、只追加 `compaction` 事实、派生 `ModelView`、单轮结构化摘要和有限上下文溢出恢复。压缩不删除原始消息；普通 HTTP 400 不触发压缩；未显式设置窗口时自动压缩关闭。
 
-第 17 章本机验证：默认全量收集 505 项，**494 项通过、11 项跳过**；离线全量 **494 项通过、5 项跳过、6 项取消选择**。Ruff、85 个文件格式检查、模块入口、本地书籍构建、M4 导航和四份 SVG 解析通过；本机 console 入口仍受既有 `.pth` GBK 解码错误阻断。实现提交 `b99b33e` 的 CI 运行 `47653483080` 已在 Ubuntu 和 Windows 全部通过，Ubuntu 真实 Docker 集成测试成功；Publish book 运行 `47653483148` 的构建与 Pages 部署成功，线上正文、路线页和两张 SVG 已核对。真实流式模型和真实 REPL 人工 dogfooding 未验证，M3／M4 均未因此自动验收。
+第 18 章本机默认全量收集 544 项，**532 项通过、12 项跳过**；离线全量 **532 项通过、5 项跳过、7 项取消选择**。全仓 Ruff、92 个文件格式检查、本地书籍构建、章节 HTML、M4 导航和四份 SVG 解析通过；两个普通 uv 入口仍受既有 `.pth` GBK 解码错误阻断，隔离模块入口帮助成功。真实模型、supervised dogfooding、真实服务商上下文溢出、CI 与 Pages 未验证；本章尚未提交或推送。
+
+第 17 章已随提交 `b99b33e` 发布。其本机默认全量收集 505 项，**494 项通过、11 项跳过**；离线全量 **494 项通过、5 项跳过、6 项取消选择**。Ruff、85 个文件格式检查、模块入口、本地书籍构建、M4 导航和四份 SVG 解析通过；本机 console 入口仍受既有 `.pth` GBK 解码错误阻断。CI 运行 `47653483080` 已在 Ubuntu 和 Windows 全部通过，Ubuntu 真实 Docker 集成测试成功；Publish book 运行 `47653483148` 的构建与 Pages 部署成功，线上正文、路线页和两张 SVG 已核对。真实流式模型和真实 REPL 人工 dogfooding 未验证，M3／M4 均未因此自动验收。
 
 此前能力与历史验证包括：
 
@@ -104,8 +106,9 @@
 15. [Executor 抽象与 Docker 隔离](book/core/15-executor-docker-isolation.md)
 16. [崩溃恢复与副作用不重放](book/core/16-crash-recovery.md)
 17. [流式交互终端](book/reliability/17-streaming-terminal.md)
+18. [Token 预算与上下文压缩](book/reliability/18-token-budget-context-compaction.md)
 
-第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章已随提交 `1117071` 发布；发布后发现的 Windows 重复进程等待已由修复提交 `c7db88c` 解决，CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Publish book 运行 `47629890700` 的构建与部署成功。真实 dogfooding 未验证，M3 未验收。第 17 章已随提交 `b99b33e` 发布，CI 运行 `47653483080` 和 Publish book 运行 `47653483148` 均已成功，线上正文、路线页和两张 SVG 已核对；真实流式模型和真实 REPL 人工 dogfooding 未验证。
+第 14 章已实现并发布统一权限、逐次审批、持久审计和本次工作区信任；第 15 章已实现并发布 Executor 多后端与 Docker 隔离。第 16 章已随提交 `1117071` 发布；发布后发现的 Windows 重复进程等待已由修复提交 `c7db88c` 解决，CI 运行 `47629890850` 的 Ubuntu 与 Windows 作业全部通过，Publish book 运行 `47629890700` 的构建与部署成功。真实 dogfooding 未验证，M3 未验收。第 17 章已随提交 `b99b33e` 发布，CI 运行 `47653483080` 和 Publish book 运行 `47653483148` 均已成功，线上正文、路线页和两张 SVG 已核对；真实流式模型和真实 REPL 人工 dogfooding 未验证。第 18 章已实现并完成本机全量与书籍验证，尚未发布；真实模型、dogfooding、CI 与 Pages 未验证。
 
 ## 本地阅读
 
@@ -131,6 +134,14 @@ uv run zensical build --clean
 ```bash
 uv run coding-agent --prompt "阅读 src 并说明 Agent 的结构"
 ```
+
+长任务可按当前模型显式设置上下文窗口，启用自动预算与单轮压缩：
+
+```bash
+uv run coding-agent --prompt "继续当前任务" --context-window-tokens 128000
+```
+
+未传该参数时自动压缩关闭，不会猜测模型窗口。本地 Token 估算是工程启发式，不是精确 tokenizer；压缩只追加 `compaction` 并改变模型视图，不删除原始会话。普通 HTTP 400 不触发压缩，本章没有 `/compact` 或 Token `/status`。
 
 明确限制为只读：
 

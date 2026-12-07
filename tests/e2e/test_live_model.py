@@ -5,14 +5,17 @@ import os
 import httpx
 import pytest
 
-from coding_agent.messages import Message, ModelRequest
+from coding_agent.agent import Agent, AgentConfig
+from coding_agent.context_budget import ContextBudget, estimate_request
+from coding_agent.messages import Message, ModelRequest, ModelResponse
 from coding_agent.model import (
     ModelStreamDone,
     ModelStreamText,
     OpenAICompatibleModel,
 )
 from coding_agent.permissions import ToolAccess
-from coding_agent.tools import ToolDefinition
+from coding_agent.sessions import JsonlSessionStore
+from coding_agent.tools import ToolDefinition, ToolRegistry
 
 pytestmark = [
     pytest.mark.live,
@@ -163,3 +166,96 @@ def test_live_stream_returns_tool_call_without_execution() -> None:
     assert set(arguments) == {"command"}
     assert isinstance(arguments["command"], str)
     assert arguments["command"].strip()
+
+
+def test_live_threshold_compaction_preserves_raw_history(tmp_path) -> None:
+    class RecordingModel:
+        def __init__(self, model: OpenAICompatibleModel) -> None:
+            self._model = model
+            self.requests: list[ModelRequest] = []
+
+        async def complete(self, request: ModelRequest) -> ModelResponse:
+            self.requests.append(request)
+            return await self._model.complete(request)
+
+    async def run() -> None:
+        api_key, base_url, model_name = _live_settings()
+        async with httpx.AsyncClient(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=120.0,
+        ) as client:
+            model = RecordingModel(OpenAICompatibleModel(client=client, max_retries=1))
+            session = JsonlSessionStore(tmp_path / "sessions").create(tmp_path)
+            with session:
+                first = Agent(
+                    model=model,
+                    tools=ToolRegistry(),
+                    environment="live-test",
+                    config=AgentConfig(model=model_name, max_tokens=1600),
+                    session=session,
+                )
+                old = await first.run(
+                    "围绕‘上下文压缩’写一段不少于 1100 个汉字、"
+                    "不超过 1400 个汉字的连续说明，只输出正文。"
+                )
+                model.requests.clear()
+                budget = ContextBudget(
+                    context_window_tokens=1800,
+                    safety_margin_tokens=64,
+                    keep_recent_tokens=100,
+                    summary_max_tokens=192,
+                    minimum_savings_tokens=16,
+                )
+                second = Agent(
+                    model=model,
+                    tools=ToolRegistry(),
+                    environment="live-test",
+                    config=AgentConfig(
+                        model=model_name,
+                        max_tokens=512,
+                        context_budget=budget,
+                    ),
+                    session=session,
+                )
+                result = await second.run("用一句话说明下一步，不要调用工具")
+
+                records = [
+                    json.loads(line)
+                    for line in session.path.read_text(encoding="utf-8").splitlines()
+                ]
+                compactions = [item for item in records if item["kind"] == "compaction"]
+                if not compactions:
+                    request = model.requests[0]
+                    estimated = estimate_request(
+                        request.messages[0].content,
+                        request.messages[1:],
+                        request.tools,
+                    )
+                    input_budget = budget.input_budget(512)
+                    raise AssertionError(
+                        "真实旧回答未触发本地阈值压缩："
+                        f"estimated={estimated}, input_budget={input_budget}, "
+                        f"old_answer_chars={len(old.answer)}"
+                    )
+                assert len(compactions) == 1
+                assert model.requests[0].tools == ()
+                assert model.requests[0].max_tokens == 192
+                assert len(model.requests) >= 2
+                synthetic = model.requests[1].messages[1]
+                assert "上下文压缩摘要" in synthetic.content
+                assert "上下文压缩" in synthetic.content
+                assert model.requests[1].messages[-1].content == (
+                    "用一句话说明下一步，不要调用工具"
+                )
+                assert result.answer.strip()
+                assert any(
+                    message.content == old.answer for message in session.messages
+                )
+                assert any(
+                    message.content == "用一句话说明下一步，不要调用工具"
+                    for message in session.messages
+                )
+
+    # 这只触发本地小预算，不断言服务商窗口，也不把普通 400 当作溢出。
+    asyncio.run(run())

@@ -5,6 +5,7 @@ from typing import Any, cast
 from coding_agent.errors import SessionFormatError
 from coding_agent.events import (
     AgentEvent,
+    CompactionRecorded,
     ModelResponseReceived,
     PermissionChecked,
     RunCancelled,
@@ -137,17 +138,35 @@ def decode_message(payload: dict[str, Any]) -> Message:
         raise SessionFormatError("会话消息格式无效") from exc
 
 
+def _encode_usage(usage: Usage | None) -> dict[str, int] | None:
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+    }
+
+
+def _decode_usage(raw: object) -> Usage | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise SessionFormatError("summary_usage 格式无效")
+    try:
+        return Usage(
+            prompt_tokens=raw["prompt_tokens"],
+            completion_tokens=raw["completion_tokens"],
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SessionFormatError("summary_usage 格式无效") from exc
+
+
 def _encode_response(response: ModelResponse) -> dict[str, Any]:
     return {
         "content": response.content,
         "model": response.model,
         "stop_reason": response.stop_reason,
-        "usage": None
-        if response.usage is None
-        else {
-            "prompt_tokens": response.usage.prompt_tokens,
-            "completion_tokens": response.usage.completion_tokens,
-        },
+        "usage": _encode_usage(response.usage),
         "tool_calls": [_encode_call(call) for call in response.tool_calls],
     }
 
@@ -198,6 +217,17 @@ def event_to_payload(event: AgentEvent) -> tuple[str, dict[str, Any]]:
     elif isinstance(event, StepStarted):
         kind = "step_started"
         payload["step"] = event.step
+    elif isinstance(event, CompactionRecorded):
+        kind = "compaction"
+        payload.update(
+            step=event.step,
+            summary=event.summary,
+            first_kept_message_event_id=event.first_kept_message_event_id,
+            reason=event.reason,
+            estimated_before=event.estimated_before,
+            estimated_after=event.estimated_after,
+            summary_usage=_encode_usage(event.summary_usage),
+        )
     elif isinstance(event, ModelResponseReceived):
         kind = "model_response_received"
         payload.update(step=event.step, response=_encode_response(event.response))
@@ -243,6 +273,7 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
     known = {
         "run_started",
         "step_started",
+        "compaction",
         "model_response_received",
         "tool_call_started",
         "tool_result_received",
@@ -271,6 +302,17 @@ def event_from_record(record: SessionRecord) -> AgentEvent:
             return RunStarted(**common, task=payload["task"])
         if record.kind == "step_started":
             return StepStarted(**common, step=payload["step"])
+        if record.kind == "compaction":
+            return CompactionRecorded(
+                **common,
+                step=payload["step"],
+                summary=payload["summary"],
+                first_kept_message_event_id=payload["first_kept_message_event_id"],
+                reason=payload["reason"],
+                estimated_before=payload["estimated_before"],
+                estimated_after=payload["estimated_after"],
+                summary_usage=_decode_usage(payload["summary_usage"]),
+            )
         if record.kind == "model_response_received":
             return ModelResponseReceived(
                 **common,

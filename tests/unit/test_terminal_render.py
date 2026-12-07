@@ -4,6 +4,7 @@ import json
 import pytest
 
 from coding_agent.events import (
+    CompactionRecorded,
     ModelResponseReceived,
     ModelTextDelta,
     RunCancelled,
@@ -284,3 +285,26 @@ def test_duplicate_and_unknown_tool_correlations_show_diagnostics() -> None:
     assert rendered.count("重复工具关联") == 2
     assert rendered.count("未知工具结果") == 1
     assert rendered.count("工具完成") == 1
+
+
+def test_compaction_notification_is_bounded_and_hides_summary() -> None:
+    output = io.StringIO()
+    renderer = TerminalRenderer(output)
+    start(renderer)
+
+    renderer.handle(
+        CompactionRecorded(
+            run_id="run-1",
+            turn_id="turn-1",
+            sequence=3,
+            step=1,
+            summary="SECRET-SUMMARY",
+            first_kept_message_event_id="current-user",
+            reason="threshold",
+            estimated_before=2000,
+            estimated_after=700,
+        )
+    )
+
+    assert output.getvalue() == "上下文已压缩（估算 2000 → 700 tokens）\n"
+    assert "SECRET-SUMMARY" not in output.getvalue()

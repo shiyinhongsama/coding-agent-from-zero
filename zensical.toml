@@ -30,5 +30,6 @@ nav = [
   ] },
   { "第四部分：成为日常工具（M4）" = [
     { "第 17 章：流式交互终端" = "reliability/17-streaming-terminal.md" },
+    { "第 18 章：Token 预算与上下文压缩" = "reliability/18-token-budget-context-compaction.md" },
   ] },
 ]

@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from coding_agent.errors import (
+    ContextOverflowError,
     ModelAuthenticationError,
     ModelError,
     ModelRequestError,
@@ -33,6 +34,55 @@ def make_request() -> ModelRequest:
         model="test-model",
         max_tokens=32,
     )
+
+
+def test_context_length_400_has_dedicated_error_without_body_or_retry() -> None:
+    calls = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": "context_length_exceeded",
+                    "message": "too long",
+                }
+            },
+        )
+
+    client = httpx.AsyncClient(
+        base_url="https://example.test/v1/",
+        transport=httpx.MockTransport(handler),
+    )
+    model = OpenAICompatibleModel(client=client, max_retries=3, sleep=no_sleep)
+
+    with pytest.raises(ContextOverflowError, match="HTTP 400") as caught:
+        complete(model, make_request())
+
+    assert calls == 1
+    assert "too long" not in str(caught.value)
+
+
+def test_other_400_error_codes_remain_generic_request_errors() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={"error": {"code": "invalid_schema", "message": "bad tools"}},
+        )
+
+    client = httpx.AsyncClient(
+        base_url="https://example.test/v1/",
+        transport=httpx.MockTransport(handler),
+    )
+    model = OpenAICompatibleModel(client=client, sleep=no_sleep)
+
+    with pytest.raises(ModelRequestError) as caught:
+        complete(model, make_request())
+
+    assert not isinstance(caught.value, ContextOverflowError)
+    assert "bad tools" not in str(caught.value)
 
 
 def success_response(request: httpx.Request) -> httpx.Response:

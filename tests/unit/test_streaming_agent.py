@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from coding_agent.agent import Agent, AgentConfig
-from coding_agent.errors import ModelError, ModelResponseError
+from coding_agent.context_budget import ContextBudget
+from coding_agent.errors import ContextOverflowError, ModelError, ModelResponseError
 from coding_agent.events import (
     AgentEvent,
     EventDispatcher,
@@ -313,3 +314,118 @@ def test_transient_delta_cannot_be_serialized() -> None:
     )
     with pytest.raises(TypeError, match="ModelTextDelta"):
         event_to_payload(delta)
+
+
+class OverflowThenSuccessStreamModel:
+    def __init__(self) -> None:
+        self.complete_requests: list[ModelRequest] = []
+        self.stream_requests: list[ModelRequest] = []
+
+    async def complete(self, request: ModelRequest) -> ModelResponse:
+        self.complete_requests.append(request)
+        return ModelResponse(content="目标：继续\n下一步：回答", model="fake-model")
+
+    async def stream(self, request: ModelRequest) -> AsyncIterator[ModelStreamEvent]:
+        self.stream_requests.append(request)
+        if len(self.stream_requests) == 1:
+            raise ContextOverflowError("overflow")
+        yield ModelStreamText("继续")
+        yield ModelStreamText("完成")
+        yield ModelStreamDone(
+            response=ModelResponse(content="继续完成", model="fake-model")
+        )
+
+
+def stream_budget() -> ContextBudget:
+    return ContextBudget(
+        context_window_tokens=8000,
+        safety_margin_tokens=64,
+        keep_recent_tokens=100,
+        summary_max_tokens=64,
+        minimum_savings_tokens=16,
+    )
+
+
+def make_stream_budget_agent(model: object, session) -> Agent:
+    return Agent(
+        model=model,  # type: ignore[arg-type]
+        tools=ToolRegistry(),
+        environment="test",
+        config=AgentConfig(
+            model="fake-model",
+            max_tokens=512,
+            max_steps=4,
+            context_budget=stream_budget(),
+        ),
+        session=session,
+    )
+
+
+def test_stream_overflow_compacts_before_output_and_retries(tmp_path: Path) -> None:
+    store = JsonlSessionStore(tmp_path / "data")
+    with store.create(tmp_path) as writer:
+        seed = CompleteOnlyFake("旧回答" * 150)
+        asyncio.run(make_agent(seed, session=writer).run("旧任务" * 100))
+        model = OverflowThenSuccessStreamModel()
+
+        result = asyncio.run(
+            make_stream_budget_agent(model, writer).run("继续", stream=True)
+        )
+
+        assert result.answer == "继续完成"
+        assert len(model.stream_requests) == 2
+        assert model.stream_requests[0].messages != model.stream_requests[1].messages
+        assert len(model.complete_requests) == 1
+        assert model.complete_requests[0].max_tokens == 64
+        compactions = [
+            record for record in records_for(writer) if record["kind"] == "compaction"
+        ]
+        assert len(compactions) == 1
+        assert compactions[0]["payload"]["reason"] == "overflow"
+
+
+def test_stream_overflow_after_text_is_not_retried_or_compacted(
+    tmp_path: Path,
+) -> None:
+    class PartialOverflowModel(OverflowThenSuccessStreamModel):
+        async def stream(
+            self, request: ModelRequest
+        ) -> AsyncIterator[ModelStreamEvent]:
+            self.stream_requests.append(request)
+            yield ModelStreamText("半截")
+            raise ContextOverflowError("overflow after text")
+
+    model = PartialOverflowModel()
+    events = EventDispatcher()
+    observed: list[AgentEvent] = []
+    events.subscribe(observed.append)
+    registry, calls = terminal_tool_registry()
+    store = JsonlSessionStore(tmp_path / "data")
+    with store.create(tmp_path) as writer:
+        agent = Agent(
+            model=model,
+            tools=registry,
+            environment="test",
+            config=AgentConfig(
+                model="fake-model",
+                max_tokens=512,
+                max_steps=4,
+                context_budget=stream_budget(),
+            ),
+            events=events,
+            session=writer,
+        )
+        with pytest.raises(ContextOverflowError, match="overflow after text"):
+            asyncio.run(agent.run("继续", stream=True))
+        records = records_for(writer)
+
+    assert len(model.stream_requests) == 1
+    assert model.complete_requests == []
+    assert calls == []
+    assert any(isinstance(event, RunFailed) for event in observed)
+    assert not any(record["kind"] == "compaction" for record in records)
+    assert not any(
+        record["kind"] == "message" and record["payload"]["role"] == "assistant"
+        for record in records
+    )
+    assert not any(record["kind"] == "tool_result_received" for record in records)

@@ -285,6 +285,8 @@
 - dogfooding 暴露出更高优先级的可靠性问题。
 - 外部协议或依赖发生变化，需要增加适配或迁移内容。
 
+**第 18 章实施记录（2026-12-07，已实现并完成本机核对，尚未发布）**：本章采用显式 `ContextBudget`、完整请求本地估算和 Usage origins 前缀校准，新增只追加 `CompactionRecorded`／`compaction` 事实与派生 `ModelView`。原始 JSONL 和 messages 不被摘要替换；当前用户消息原样保留，切点不得切断完整工具交换，多次压缩只消费当前视图并单调缩小。内部摘要使用独立 `complete()`、`tools=()` 和输出预算，空、`length`、ToolCall、超预算、收益不足、取消或写盘失败均不生效。模型适配器只把已识别的 400／413 上下文溢出分类为 `ContextOverflowError`，普通 400 不触发压缩；每次任务模型调用最多压缩一次、溢出重试一次，流式首文本发布后不重试。设计规格为 `docs/superpowers/specs/2026-12-06-chapter-18-token-budget-context-compaction-design.md`，实施计划为 `docs/superpowers/plans/2026-12-07-chapter-18-token-budget-context-compaction.md`。默认全量收集 544 项，532 项通过、12 项跳过；离线全量 532 项通过、5 项跳过、7 项取消选择。全仓 Ruff、92 个文件格式检查、书籍构建、本章 HTML、M4 导航和四份 SVG 解析通过；两个普通 uv 入口仍被既有 `.pth` GBK 问题阻断，隔离模块入口帮助成功。真实模型、supervised dogfooding、真实服务商上下文溢出、CI 与 Pages 未验证，尚未提交或推送。本章没有 `/compact`、Token `/status`、层级摘要或模型目录，M4 不自动验收。
+
 调整时必须保持：
 
 - 已发布章节的历史检查点可复现。

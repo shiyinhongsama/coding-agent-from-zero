@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1040" viewBox="0 0 1400 1040" role="img" aria-labelledby="title desc">
+  <title id="title">只追加压缩事实与派生模型视图</title>
+  <desc id="desc">原始 JSONL 保留全部消息，并追加 compaction record。first_kept 指向安全工具交换边界，模型视图由 synthetic summary 与 retained suffix 组成。多次压缩单调缩小，fork 前后分别投影，不能复用其他分支摘要。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .label { font: 700 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #1e40af; }
+      .danger { font: 700 17px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #be123c; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .dashed { stroke-dasharray: 7 6; }
+    </style>
+  </defs>
+  <rect width="1400" height="1040" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">压缩改变模型看见什么，不改写发生过什么</text>
+  <text x="60" y="92" class="subtitle">原始消息与 compaction record 都是审计事实；synthetic summary 只存在于派生 ModelView</text>
+
+  <rect x="55" y="135" rx="16" width="590" height="610" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="350" y="178" text-anchor="middle" class="label">原始只追加 JSONL 与 messages</text>
+  <rect x="90" y="210" rx="10" width="520" height="66" fill="#e2e8f0"/>
+  <text x="350" y="240" text-anchor="middle" class="box-title">旧 user／assistant 消息</text>
+  <text x="350" y="264" text-anchor="middle" class="small">始终保留，不删除、不改写</text>
+  <rect x="90" y="292" rx="10" width="520" height="88" fill="#dcfce7"/>
+  <text x="350" y="324" text-anchor="middle" class="box-title">完整工具交换</text>
+  <text x="350" y="350" text-anchor="middle" class="box-text">assistant ToolCall(s) → 对应 tool result(s)</text>
+  <text x="350" y="371" text-anchor="middle" class="small">安全工具交换：不能从中间切开</text>
+  <rect x="90" y="396" rx="10" width="520" height="66" fill="#dbeafe"/>
+  <text x="350" y="426" text-anchor="middle" class="box-title">当前 user 消息（current_user_event_id）</text>
+  <text x="350" y="450" text-anchor="middle" class="small">当前任务必须原样保留</text>
+  <rect x="90" y="500" rx="10" width="520" height="175" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="350" y="538" text-anchor="middle" class="box-title">compaction record</text>
+  <text x="350" y="570" text-anchor="middle" class="box-text">summary · reason · estimated before/after</text>
+  <text x="350" y="599" text-anchor="middle" class="box-text">first_kept_message_event_id → 当前 user 消息</text>
+  <text x="350" y="630" text-anchor="middle" class="small">写盘／fsync 成功后才成为有效模型视图</text>
+  <text x="350" y="655" text-anchor="middle" class="small">不是普通 message，不是 assistant 响应</text>
+  <path d="M610 500 V480 H640 V429 H610" class="arrow dashed"/>
+  <text x="628" y="490" class="small">first_kept</text>
+
+  <rect x="755" y="135" rx="16" width="590" height="610" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="1050" y="178" text-anchor="middle" class="label">派生 ModelView（实际发给模型）</text>
+  <rect x="790" y="210" rx="10" width="520" height="150" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="1050" y="250" text-anchor="middle" class="box-title">synthetic summary</text>
+  <text x="1050" y="282" text-anchor="middle" class="box-text">固定系统前缀 ＋ 已持久化摘要</text>
+  <text x="1050" y="313" text-anchor="middle" class="small">origin = compaction:&lt;event_id&gt;</text>
+  <text x="1050" y="339" text-anchor="middle" class="small">不是新的用户请求，不重写原始 messages</text>
+  <rect x="790" y="396" rx="10" width="520" height="190" fill="#dbeafe" stroke="#3b82f6" stroke-width="2"/>
+  <text x="1050" y="435" text-anchor="middle" class="box-title">retained suffix</text>
+  <text x="1050" y="468" text-anchor="middle" class="box-text">从 first_kept 开始的原始消息后缀</text>
+  <text x="1050" y="500" text-anchor="middle" class="box-text">当前 user ＋ 后续完整工具交换</text>
+  <text x="1050" y="535" text-anchor="middle" class="small">origins 保留原始 event_id，工具调用引用不失配</text>
+  <path d="M645 587 H710 V285 H790" class="arrow"/>
+  <path d="M645 429 H705 V490 H790" class="arrow"/>
+  <text x="1050" y="640" text-anchor="middle" class="box-title">再次压缩只消费当前 ModelView</text>
+  <text x="1050" y="675" text-anchor="middle" class="small">切点不得回到已被覆盖的旧消息：视图只能单调缩小</text>
+  <text x="1050" y="706" text-anchor="middle" class="small">旧压缩记录仍可审计，但只有最新记录决定当前投影</text>
+
+  <rect x="55" y="795" rx="16" width="1290" height="190" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="700" y="835" text-anchor="middle" class="label">fork／switch／resume／recover：沿所选活动路径重新投影</text>
+  <rect x="90" y="865" rx="10" width="560" height="85" fill="#ffffff"/>
+  <text x="370" y="900" text-anchor="middle" class="box-title">fork 前路径</text>
+  <text x="370" y="930" text-anchor="middle" class="small">使用该路径自己的 compaction 与原始后缀</text>
+  <rect x="750" y="865" rx="10" width="560" height="85" fill="#ffffff"/>
+  <text x="1030" y="900" text-anchor="middle" class="box-title">fork 后新路径</text>
+  <text x="1030" y="930" text-anchor="middle" class="small">没有后续 compaction 就不借用另一分支摘要</text>
+  <text x="700" y="1012" text-anchor="middle" class="danger">崩溃恢复不重新摘要、不补写未知工具结果、不重放副作用</text>
+</svg>

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title desc">
+  <title id="title">上下文输入预算与 Usage 增量估算</title>
+  <desc id="desc">上下文窗口先扣除任务输出预留和安全余量，得到输入预算。完整请求包含 system、工具 Schema 和消息。真实 Usage 只在请求前缀不变时作为 measured baseline，新增消息按 estimated suffix 估算。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .box-title { font: 700 20px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #0f172a; }
+      .box-text { font: 16px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #334155; }
+      .small { font: 15px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #475569; }
+      .label { font: 700 18px 'Microsoft YaHei','PingFang SC',sans-serif; fill: #1e40af; }
+      .formula { font: 700 19px 'Consolas','Microsoft YaHei',monospace; fill: #0f172a; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#f8fafc"/>
+  <text x="60" y="58" class="title">先划分窗口，再估算完整请求</text>
+  <text x="60" y="92" class="subtitle">字符启发式用于工程 Gate，不是供应商 tokenizer；Usage 只能校准仍然相同的请求前缀</text>
+
+  <text x="70" y="145" class="label">context window</text>
+  <rect x="70" y="170" width="1260" height="120" rx="14" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <path d="M80 170 H940 V290 H80 Z" fill="#dbeafe"/>
+  <path d="M940 170 H1160 V290 H940 Z" fill="#fef3c7"/>
+  <path d="M1160 170 H1320 V290 H1160 Z" fill="#fee2e2"/>
+  <text x="510" y="215" text-anchor="middle" class="box-title">input budget</text>
+  <text x="510" y="250" text-anchor="middle" class="box-text">system ＋ tools ＋ messages</text>
+  <text x="1050" y="215" text-anchor="middle" class="box-title">max_tokens</text>
+  <text x="1050" y="250" text-anchor="middle" class="box-text">任务输出预留</text>
+  <text x="1240" y="205" text-anchor="middle" class="box-title">safety</text>
+  <text x="1240" y="232" text-anchor="middle" class="box-title">margin</text>
+  <text x="1240" y="263" text-anchor="middle" class="small">估算安全余量</text>
+  <text x="700" y="335" text-anchor="middle" class="formula">input_budget = context_window_tokens - max_tokens - safety_margin_tokens</text>
+
+  <rect x="70" y="385" rx="14" width="350" height="150" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="245" y="425" text-anchor="middle" class="box-title">system</text>
+  <text x="245" y="460" text-anchor="middle" class="box-text">固定任务提示词</text>
+  <text x="245" y="495" text-anchor="middle" class="small">与工具集共同形成请求指纹</text>
+  <rect x="525" y="385" rx="14" width="350" height="150" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="700" y="425" text-anchor="middle" class="box-title">tools</text>
+  <text x="700" y="460" text-anchor="middle" class="box-text">名称 · 描述 · JSON Schema</text>
+  <text x="700" y="495" text-anchor="middle" class="small">摘要请求固定为 tools = ()</text>
+  <rect x="980" y="385" rx="14" width="350" height="150" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1155" y="425" text-anchor="middle" class="box-title">messages</text>
+  <text x="1155" y="460" text-anchor="middle" class="box-text">role · content · ToolCall · tool result</text>
+  <text x="1155" y="495" text-anchor="middle" class="small">规范 JSON ＋ 每条消息固定开销</text>
+  <path d="M245 535 V575 H700" class="arrow"/>
+  <path d="M700 535 V575" class="arrow"/>
+  <path d="M1155 535 V575 H700" class="arrow"/>
+
+  <rect x="420" y="575" rx="14" width="560" height="90" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="700" y="612" text-anchor="middle" class="box-title">完整本地估算 estimate_request</text>
+  <text x="700" y="645" text-anchor="middle" class="small">REQUEST_OVERHEAD ＋ system ＋ messages ＋ tools</text>
+
+  <rect x="70" y="710" rx="14" width="520" height="130" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+  <text x="330" y="748" text-anchor="middle" class="box-title">measured baseline</text>
+  <text x="330" y="782" text-anchor="middle" class="box-text">Usage.prompt_tokens ＋ system/tools 指纹 ＋ origins</text>
+  <text x="330" y="814" text-anchor="middle" class="small">仅当前 origins 仍是该基线的追加扩展时有效</text>
+  <rect x="810" y="710" rx="14" width="520" height="130" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="1070" y="748" text-anchor="middle" class="box-title">estimated suffix</text>
+  <text x="1070" y="782" text-anchor="middle" class="box-text">只估算新增 assistant／tool／user 消息</text>
+  <text x="1070" y="814" text-anchor="middle" class="small">压缩、分支重投影或指纹变化 → 丢弃基线，重新全量估算</text>
+  <path d="M590 775 H810" class="arrow"/>
+  <text x="700" y="758" text-anchor="middle" class="small">有效前缀才允许相加</text>
+</svg>

@@ -3,8 +3,9 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
-from coding_agent.messages import ModelResponse, ToolCall
+from coding_agent.messages import ModelResponse, ToolCall, Usage
 from coding_agent.permissions import PermissionOutcome
 from coding_agent.tools import ToolResult
 
@@ -47,6 +48,37 @@ class RunStarted(Event):
 @dataclass(frozen=True, slots=True)
 class StepStarted(StepEvent):
     pass
+
+
+CompactionReason = Literal["threshold", "overflow"]
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionRecorded(StepEvent):
+    summary: str
+    first_kept_message_event_id: str
+    reason: CompactionReason
+    estimated_before: int
+    estimated_after: int
+    summary_usage: Usage | None = None
+
+    def __post_init__(self) -> None:
+        StepEvent.__post_init__(self)
+        if not self.summary.strip():
+            raise ValueError("压缩摘要不能为空")
+        if not self.first_kept_message_event_id.strip():
+            raise ValueError("首个保留消息 ID 不能为空")
+        if self.reason not in {"threshold", "overflow"}:
+            raise ValueError("压缩原因无效")
+        _positive_estimate("estimated_before", self.estimated_before)
+        _positive_estimate("estimated_after", self.estimated_after)
+        if self.estimated_after >= self.estimated_before:
+            raise ValueError("estimated_after 必须小于 estimated_before")
+
+
+def _positive_estimate(name: str, value: int) -> None:
+    if type(value) is not int or value <= 0:
+        raise ValueError(f"{name} 必须是大于 0 的整数")
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +191,7 @@ class RunInterrupted(Event):
 AgentEvent = (
     RunStarted
     | StepStarted
+    | CompactionRecorded
     | ModelResponseReceived
     | ModelTextDelta
     | ToolCallStarted

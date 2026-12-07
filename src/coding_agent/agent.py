@@ -5,14 +5,25 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from coding_agent.compaction import Compactor
+from coding_agent.context_budget import (
+    ContextBudget,
+    ModelView,
+    UsageBaseline,
+    compact_view,
+)
 from coding_agent.errors import (
+    CompactionError,
     ConsecutiveErrorLimitExceeded,
+    ContextOverflowError,
     ModelResponseError,
     StepLimitExceeded,
     TimeLimitExceeded,
 )
 from coding_agent.events import (
     AgentEvent,
+    CompactionReason,
+    CompactionRecorded,
     EventDispatcher,
     ModelResponseReceived,
     ModelTextDelta,
@@ -55,6 +66,7 @@ class AgentConfig:
     max_seconds: float = 120.0
     command_timeout: float = 20.0
     max_consecutive_errors: int = 2
+    context_budget: ContextBudget | None = None
 
     def __post_init__(self) -> None:
         if not self.model.strip():
@@ -69,6 +81,8 @@ class AgentConfig:
             raise ValueError("command_timeout 必须大于 0")
         if self.max_consecutive_errors <= 0:
             raise ValueError("max_consecutive_errors 必须大于 0")
+        if self.context_budget is not None:
+            self.context_budget.validate_for_output(self.max_tokens)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,29 +157,183 @@ class Agent:
                 )
             )
             started = self._clock()
+            system_message = Message(
+                role="system",
+                content=_SYSTEM_PROMPT.format(environment=self._environment),
+            )
             history = [] if self._session is None else list(self._session.messages)
-            messages = [
-                Message(
-                    role="system",
-                    content=_SYSTEM_PROMPT.format(environment=self._environment),
-                ),
-                *history,
-            ]
+            messages = [system_message, *history]
+            view = ModelView() if self._session is None else self._session.model_view()
+            local_origin = 0
+            token_baseline = UsageBaseline()
+            compactor = (
+                None
+                if self._config.context_budget is None
+                else Compactor(
+                    model=self._model,
+                    model_name=self._config.model,
+                    task_max_tokens=self._config.max_tokens,
+                    task_system=system_message.content,
+                    task_tools=self._tools.definitions,
+                    budget=self._config.context_budget,
+                )
+            )
 
             def append_message(message: Message) -> None:
-                nonlocal publication_failed
+                nonlocal publication_failed, view, local_origin
                 messages.append(message)
                 if self._session is None:
+                    local_origin += 1
+                    view = view.append(message, f"local:{local_origin}")
                     return
                 try:
                     self._session.append_message(
                         message, run_id=run_id, turn_id=turn_id
                     )
+                    view = self._session.model_view()
                 except BaseException:
                     publication_failed = True
                     raise
 
             append_message(Message(role="user", content=task))
+            current_user_event_id = view.origins[-1]
+
+            def current_request() -> ModelRequest:
+                return ModelRequest(
+                    messages=(system_message, *view.messages),
+                    model=self._config.model,
+                    max_tokens=self._config.max_tokens,
+                    tools=self._tools.definitions,
+                )
+
+            async def compact_once(reason: CompactionReason, step: int) -> None:
+                nonlocal view
+                if compactor is None:
+                    raise CompactionError("未配置上下文预算，不能压缩")
+                plan = await compactor.compact(
+                    view,
+                    current_user_event_id=current_user_event_id,
+                    reason=reason,
+                )
+                event = CompactionRecorded(
+                    run_id=run_id,
+                    turn_id=turn_id,
+                    sequence=next_sequence(),
+                    step=step,
+                    summary=plan.summary,
+                    first_kept_message_event_id=plan.first_kept_message_event_id,
+                    reason=plan.reason,
+                    estimated_before=plan.estimated_before,
+                    estimated_after=plan.estimated_after,
+                    summary_usage=plan.summary_usage,
+                )
+                if self._session is None:
+                    publish(event)
+                    view = compact_view(
+                        view,
+                        summary=plan.summary,
+                        first_kept_message_event_id=plan.first_kept_message_event_id,
+                        compaction_event_id=self._id_factory(),
+                    )
+                else:
+                    publish(event)
+                    view = self._session.model_view()
+                token_baseline.invalidate()
+                actual_after = token_baseline.estimate(
+                    view,
+                    system_prompt=system_message.content,
+                    tools=self._tools.definitions,
+                )
+                if actual_after != plan.estimated_after:
+                    raise CompactionError("持久化后的模型视图与压缩估算不一致")
+
+            async def prepare_request(
+                step: int,
+            ) -> tuple[ModelRequest, ModelView, bool]:
+                compacted = False
+                if compactor is not None:
+                    budget = self._config.context_budget
+                    assert budget is not None
+                    estimated = token_baseline.estimate(
+                        view,
+                        system_prompt=system_message.content,
+                        tools=self._tools.definitions,
+                    )
+                    if estimated > budget.input_budget(self._config.max_tokens):
+                        await compact_once("threshold", step)
+                        compacted = True
+                return current_request(), view, compacted
+
+            async def complete_with_budget(
+                request: ModelRequest,
+                request_view: ModelView,
+                compacted: bool,
+                step: int,
+            ) -> tuple[ModelResponse, ModelView]:
+                try:
+                    return await self._model.complete(request), request_view
+                except ContextOverflowError:
+                    if compactor is None or compacted:
+                        raise
+                await compact_once("overflow", step)
+                return await self._model.complete(current_request()), view
+
+            async def stream_once(
+                request: ModelRequest,
+                step: int,
+                on_text: Callable[[str], None],
+            ) -> ModelResponse:
+                fragments: list[str] = []
+                response: ModelResponse | None = None
+                done = False
+                async for item in self._model.stream(request):
+                    if done:
+                        raise ModelResponseError("最终流事件后仍有模型输出")
+                    if isinstance(item, ModelStreamText):
+                        fragments.append(item.text)
+                        on_text(item.text)
+                        continue
+                    if not isinstance(item, ModelStreamDone):
+                        raise ModelResponseError("未知模型流事件")
+                    response = item.response
+                    done = True
+                if response is None:
+                    raise ModelResponseError("模型流缺少最终响应")
+                if "".join(fragments) != response.content:
+                    raise ModelResponseError("流式文本与最终响应不一致")
+                if response.stop_reason == "length" and response.tool_calls:
+                    raise ModelResponseError("工具调用在 length 停止原因下可能已截断")
+                return response
+
+            async def stream_with_budget(
+                request: ModelRequest,
+                request_view: ModelView,
+                compacted: bool,
+                step: int,
+            ) -> tuple[ModelResponse, ModelView]:
+                emitted = False
+
+                def publish_delta(text: str) -> None:
+                    nonlocal emitted
+                    emitted = True
+                    publish_temporary(
+                        ModelTextDelta(
+                            run_id=run_id,
+                            turn_id=turn_id,
+                            sequence=next_sequence(),
+                            step=step,
+                            text=text,
+                        )
+                    )
+
+                try:
+                    return await stream_once(request, step, publish_delta), request_view
+                except ContextOverflowError:
+                    if emitted or compactor is None or compacted:
+                        raise
+                await compact_once("overflow", step)
+                return await stream_once(current_request(), step, publish_delta), view
+
             steps = 0
             consecutive_errors = 0
 
@@ -186,45 +354,26 @@ class Agent:
                         step=active_step,
                     )
                 )
-                model_request = ModelRequest(
-                    messages=tuple(messages),
-                    model=self._config.model,
-                    max_tokens=self._config.max_tokens,
+                (
+                    model_request,
+                    request_view,
+                    compaction_attempted,
+                ) = await prepare_request(active_step)
+                response: ModelResponse
+                if stream and isinstance(self._model, StreamingModel):
+                    response, request_view = await stream_with_budget(
+                        model_request, request_view, compaction_attempted, active_step
+                    )
+                else:
+                    response, request_view = await complete_with_budget(
+                        model_request, request_view, compaction_attempted, active_step
+                    )
+                token_baseline.record(
+                    request_view,
+                    response.usage,
+                    system_prompt=system_message.content,
                     tools=self._tools.definitions,
                 )
-                response: ModelResponse | None = None
-                if stream and isinstance(self._model, StreamingModel):
-                    fragments: list[str] = []
-                    done = False
-                    async for item in self._model.stream(model_request):
-                        if done:
-                            raise ModelResponseError("最终流事件后仍有模型输出")
-                        if isinstance(item, ModelStreamText):
-                            fragments.append(item.text)
-                            publish_temporary(
-                                ModelTextDelta(
-                                    run_id=run_id,
-                                    turn_id=turn_id,
-                                    sequence=next_sequence(),
-                                    step=active_step,
-                                    text=item.text,
-                                )
-                            )
-                            continue
-                        if not isinstance(item, ModelStreamDone):
-                            raise ModelResponseError("未知模型流事件")
-                        response = item.response
-                        done = True
-                    if response is None:
-                        raise ModelResponseError("模型流缺少最终响应")
-                    if "".join(fragments) != response.content:
-                        raise ModelResponseError("流式文本与最终响应不一致")
-                    if response.stop_reason == "length" and response.tool_calls:
-                        raise ModelResponseError(
-                            "工具调用在 length 停止原因下可能已截断"
-                        )
-                else:
-                    response = await self._model.complete(model_request)
                 steps += 1
                 append_message(
                     Message(

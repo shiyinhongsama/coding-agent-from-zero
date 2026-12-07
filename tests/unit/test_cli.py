@@ -365,6 +365,8 @@ def test_cli_passes_budget_overrides_and_current_workspace(
             "45",
             "--command-timeout",
             "7",
+            "--context-window-tokens",
+            "16000",
         ]
     )
 
@@ -373,6 +375,8 @@ def test_cli_passes_budget_overrides_and_current_workspace(
     assert created[0].config.max_steps == 3
     assert created[0].config.max_seconds == 45.0
     assert created[0].config.command_timeout == 7.0
+    assert created[0].config.context_budget is not None
+    assert created[0].config.context_budget.context_window_tokens == 16000
     assert created[0].task == "检查参数"
     assert created[0].session.messages == ()
     assert str(Path.cwd().resolve()) in created[0].environment
@@ -1373,7 +1377,7 @@ def test_repl_factory_rebuilds_session_components_and_reuses_client(
             return 0
 
     monkeypatch.setattr(cli, "Terminal", FakeTerminal)
-    args = cli.build_parser().parse_args([])
+    args = cli.build_parser().parse_args(["--context-window-tokens", "16000"])
     assert asyncio.run(cli._run_repl(args)) == 0
 
     assert len(client_calls) == 1
@@ -1382,6 +1386,10 @@ def test_repl_factory_rebuilds_session_components_and_reuses_client(
     assert len(factory_calls) == 2
     assert len(agents) == 2
     assert all(agent.model is shared_model for agent in agents)
+    assert all(agent.config.context_budget is not None for agent in agents)
+    assert all(
+        agent.config.context_budget.context_window_tokens == 16000 for agent in agents
+    )
     assert len(workspaces) == 3
     assert workspaces[-1] is not workspaces[-2]
     for values in (executors, registries, approvals, journals, finishes, agents):
@@ -1399,3 +1407,15 @@ def test_help_mentions_repl_conditions_and_command_help() -> None:
 
     assert "stdin/stdout/stderr" in help_text
     assert "/help" in help_text
+
+
+def test_context_window_argument_is_optional() -> None:
+    disabled = cli.build_parser().parse_args(["--prompt", "任务"])
+    enabled = cli.build_parser().parse_args(
+        ["--prompt", "任务", "--context-window-tokens", "16000"]
+    )
+
+    assert cli.context_budget_from_args(disabled) is None
+    enabled_budget = cli.context_budget_from_args(enabled)
+    assert enabled_budget is not None
+    assert enabled_budget.context_window_tokens == 16000

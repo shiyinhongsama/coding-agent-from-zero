@@ -6,6 +6,7 @@ from typing import TextIO
 
 from coding_agent.events import (
     AgentEvent,
+    CompactionRecorded,
     ModelResponseReceived,
     ModelTextDelta,
     RunCancelled,
@@ -67,6 +68,12 @@ class TerminalRenderer:
             self._completed_calls.clear()
         elif isinstance(event, StepStarted):
             self._last_model_content = ""
+        elif isinstance(event, CompactionRecorded):
+            self.before_input()
+            self._write_line(
+                "上下文已压缩（估算 "
+                f"{event.estimated_before} → {event.estimated_after} tokens）"
+            )
         elif isinstance(event, ModelTextDelta):
             self._streamed_steps.add(event.step)
             self._write(safe_text(event.text))

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
+from coding_agent.context_budget import ModelView
 from coding_agent.errors import (
     SessionError,
     SessionFormatError,
@@ -76,6 +77,8 @@ class SessionSink(Protocol):
     @property
     def messages(self) -> tuple[Message, ...]: ...
 
+    def model_view(self) -> ModelView: ...
+
     def append_message(
         self, message: Message, *, run_id: str, turn_id: str
     ) -> None: ...
@@ -115,6 +118,9 @@ class SessionWriter(SessionSink):
     @property
     def messages(self) -> tuple[Message, ...]:
         return self._tree.messages
+
+    def model_view(self) -> ModelView:
+        return self._tree.model_view()
 
     @property
     def records(self) -> tuple[SessionRecord, ...]:

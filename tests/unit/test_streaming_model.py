@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from coding_agent.errors import (
+    ContextOverflowError,
     ModelAuthenticationError,
     ModelError,
     ModelRequestError,
@@ -49,6 +50,43 @@ def client_for(handler) -> httpx.AsyncClient:
         base_url="https://example.test/v1/",
         transport=httpx.MockTransport(handler),
     )
+
+
+def test_stream_context_length_400_has_dedicated_error_before_any_event() -> None:
+    request_count = 0
+    sleeps: list[float] = []
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        nonlocal request_count
+        request_count += 1
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": "context_length_exceeded",
+                    "message": "too long",
+                }
+            },
+        )
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    model = OpenAICompatibleModel(
+        client=client_for(handler), max_retries=3, sleep=sleep
+    )
+
+    async def run() -> list[object]:
+        events: list[object] = []
+        with pytest.raises(ContextOverflowError, match="HTTP 400") as caught:
+            async for event in model.stream(request()):
+                events.append(event)
+        assert "too long" not in str(caught.value)
+        return events
+
+    assert asyncio.run(run()) == []
+    assert request_count == 1
+    assert sleeps == []
 
 
 class ChunkedStream(httpx.AsyncByteStream):

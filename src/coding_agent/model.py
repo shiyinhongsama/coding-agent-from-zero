@@ -1,4 +1,5 @@
 import asyncio
+import json
 import random
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -7,6 +8,7 @@ from typing import Any, NoReturn, Protocol, runtime_checkable
 import httpx
 
 from coding_agent.errors import (
+    ContextOverflowError,
     ModelAuthenticationError,
     ModelError,
     ModelRequestError,
@@ -125,7 +127,7 @@ class OpenAICompatibleModel:
                 await self._sleep(self._backoff(attempt, response.headers))
                 continue
 
-            self._raise_non_retryable(response.status_code)
+            self._raise_non_retryable(response.status_code, response.content)
 
         raise AssertionError("unreachable")
 
@@ -148,7 +150,8 @@ class OpenAICompatibleModel:
                             raise ModelError(
                                 f"模型服务持续不可用: HTTP {response.status_code}"
                             )
-                        self._raise_non_retryable(response.status_code)
+                        body = await response.aread()
+                        self._raise_non_retryable(response.status_code, body)
                     async for chunk in response.aiter_bytes():
                         for data in decoder.feed(chunk):
                             text = assembler.accept(data)
@@ -281,9 +284,25 @@ class OpenAICompatibleModel:
         )
 
     @staticmethod
-    def _raise_non_retryable(status_code: int) -> NoReturn:
+    def _raise_non_retryable(status_code: int, content: bytes) -> NoReturn:
         if status_code in {401, 403}:
             raise ModelAuthenticationError(f"模型鉴权失败: HTTP {status_code}")
+        if status_code in {400, 413}:
+            try:
+                payload = json.loads(content)
+            except (TypeError, ValueError):
+                payload = None
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict):
+                code = error.get("code")
+                message = error.get("message")
+                if code == "context_length_exceeded" or (
+                    isinstance(message, str)
+                    and "maximum context length" in message.casefold()
+                ):
+                    raise ContextOverflowError(
+                        f"模型上下文超出窗口: HTTP {status_code}"
+                    )
         if 400 <= status_code < 500:
             raise ModelRequestError(f"模型请求无效: HTTP {status_code}")
         raise ModelError(f"模型请求失败: HTTP {status_code}")

@@ -9,6 +9,7 @@ import httpx
 
 from coding_agent.agent import Agent, AgentConfig
 from coding_agent.completion import CommandJournal, FinishTool
+from coding_agent.context_budget import ContextBudget
 from coding_agent.docker_executor import DockerExecutor
 from coding_agent.errors import AgentError, ConfigurationError
 from coding_agent.events import EventDispatcher
@@ -225,7 +226,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-seconds", type=positive_float, default=120.0)
     parser.add_argument("--command-timeout", type=positive_float, default=20.0)
     parser.add_argument("--model-timeout", type=positive_float, default=60.0)
+    parser.add_argument(
+        "--context-window-tokens",
+        type=positive_int,
+        default=None,
+        help="显式设置模型上下文窗口并启用自动压缩；默认不猜测模型窗口",
+    )
     return parser
+
+
+def context_budget_from_args(args: argparse.Namespace) -> ContextBudget | None:
+    if args.context_window_tokens is None:
+        return None
+    return ContextBudget(context_window_tokens=args.context_window_tokens)
 
 
 async def _run(args: argparse.Namespace) -> int:
@@ -255,6 +268,7 @@ async def _run_single(args: argparse.Namespace) -> int:
         max_steps=args.max_steps,
         max_seconds=args.max_seconds,
         command_timeout=args.command_timeout,
+        context_budget=context_budget_from_args(args),
     )
     root = Path.cwd().resolve()
     workspace = Workspace(root)
@@ -362,6 +376,7 @@ async def _run_repl(args: argparse.Namespace) -> int:
         max_steps=args.max_steps,
         max_seconds=args.max_seconds,
         command_timeout=args.command_timeout,
+        context_budget=context_budget_from_args(args),
     )
     root = Path.cwd().resolve()
     trusted = bool(args.trust_workspace)
